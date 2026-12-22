@@ -4,31 +4,45 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { STEP, ROAD, WALL, rng, noise, fbm, smooth, clamp, lerp, sample } from './sim.js';
 
 const AZ = [.83, -.56]; // sun azimuth (x, z), shared by every stage so the fog glow can be a constant
+// Photographed skies (Poly Haven, CC0; see blender/scans.py). el = the real sun's height in degrees; the colours are measured from the photo, so fog, sea and far hills match it.
+const SKIES = {
+  belfast_sunset: { hor: [.872, .643, .620], mid: [.993, .944, 1.299], top: [.807, .873, 1.387] },
+  industrial_sunset: { hor: [.645, .795, .998], mid: [.676, 1.087, 1.632], top: [.722, .870, 1.145] },
+  kloofendal_48d_partly_cloudy: { el: 48.2, hor: [1.008, 1.053, 1.297], mid: [.691, .849, 1.367], top: [1.147, 1.267, 1.708] },
+  kloppenheim_02: { el: 17.2, hor: [1.522, 1.837, 2.202], mid: [1.005, 1.251, 1.717], top: [.478, .620, .892] },
+  mud_road: { hor: [.583, .583, .623], mid: [.817, .826, .918], top: [1.297, 1.340, 1.545] },
+  overcast_soil: { hor: [.508, .495, .481], mid: [.714, .712, .715], top: [1.219, 1.210, 1.222] },
+  qwantani_dusk_2: { el: 12.3, hor: [.641, .542, .752], mid: [1.061, 1.003, 1.443], top: [.650, .744, 1.295] },
+  rustig_koppie: { el: 28.5, hor: [2.242, 2.919, 3.895], mid: [.602, 1.219, 2.923], top: [.231, .463, 1.201] },
+  snow_field: { hor: [.740, .751, .741], mid: [.931, .957, .960], top: [.842, .888, .927] },
+  sunflowers: { el: 43.2, hor: [1.074, 1.204, 1.120], mid: [.835, 1.018, 1.123], top: [.457, .553, .640] },
+  wasteland_clouds: { el: 7.4, hor: [.863, .990, .950], mid: [.748, 1.224, 1.532], top: [.280, .580, .911] },
+};
 export const THEMES = {
-  coast: { elev: .2, sun: 0xffb673, sunI: 4.6, hemi: [0xd8c4cf, 0x7a6248, 1.5], fog: 0xe0a184, fogD: .00052, top: 0x2b4f8c, mid: 0xc98f92, glow: 0xffa04d, cloud: .55, haze: .62, rays: 1, env: .95, exposure: .95 },
-  pass: { elev: .62, sun: 0xfff1d8, sunI: 4.4, hemi: [0xd2e0f2, 0x7c8078, 2.0], fog: 0xaec6de, fogD: .0006, top: 0x1d56a8, mid: 0x86b3de, glow: 0xfff3da, cloud: .5, haze: .42, rays: .55, tint: [1.05, 1, .93], env: 1.05, exposure: .95 },
-  mesa: { elev: .5, sun: 0xffefd6, sunI: 4.7, hemi: [0xbcd2ee, 0x9a6040, 1.7], fog: 0xd8bfa6, fogD: .0004, top: 0x1f5cab, mid: 0x8db6da, glow: 0xffe4be, cloud: .3, env: 1, exposure: .92, haze: .5, rays: .5 },
+  coast: { elev: .2, photo: ['belfast_sunset', .42, [1.25, .93, .72]], sun: 0xffb673, sunI: 4.6, hemi: [0xd8c4cf, 0x7a6248, 1.5], fog: 0xe0a184, fogD: .00052, top: 0x2b4f8c, mid: 0xc98f92, glow: 0xffa04d, cloud: .55, haze: .62, rays: 1, env: .95, exposure: .95 },
+  pass: { elev: .62, photo: ['sunflowers', .42, [.95, 1, 1.12]], sun: 0xfff1d8, sunI: 4.4, hemi: [0xd2e0f2, 0x7c8078, 2.0], fog: 0xaec6de, fogD: .0006, top: 0x1d56a8, mid: 0x86b3de, glow: 0xfff3da, cloud: .5, haze: .42, rays: .55, tint: [1.05, 1, .93], env: .85, exposure: .78 },
+  mesa: { elev: .5, photo: ['rustig_koppie', .2, [1.1, 1, .9]], sun: 0xffefd6, sunI: 4.7, hemi: [0xbcd2ee, 0x9a6040, 1.7], fog: 0xd8bfa6, fogD: .0004, top: 0x1f5cab, mid: 0x8db6da, glow: 0xffe4be, cloud: .3, env: 1, exposure: .92, haze: .5, rays: .5 },
   city: { elev: .55, sun: 0x8fa8ff, sunI: .55, hemi: [0x5868a8, 0x4a3040, 1.6], fog: 0x1a1830, fogD: .0014, top: 0x04050c, mid: 0x15152c, glow: 0x5a2c58, cloud: .35, env: 1.5, exposure: 1.2, night: true, haze: .5, rays: 0, wet: 1, rain: 1, grip: .95 },
 };
-const NIGHT = { night: true, rays: 0, sun: 0x9db4ea, sunI: .75, elev: .5, top: 0x03060f, mid: 0x0f182c, glow: 0x24345a, exposure: 1.25, env: 1.1, haze: .45 };
+const NIGHT = { night: true, photo: ['kloppenheim_02', .02, [.8, .95, 1.3]], rays: 0, sun: 0x9db4ea, sunI: .75, elev: .5, top: 0x03060f, mid: 0x0f182c, glow: 0x24345a, exposure: 1.25, env: 1.1, haze: .45 };
 // Weather and time of day. Entry 0 is the region's normal look; the rest override its theme. grip scales tyre grip in the simulation.
 let cloudData;
 export const MOODS = {
   coast: [{ name: 'Golden hour' },
-    { name: 'Clear noon', elev: .85, sun: 0xfff4e2, sunI: 4.5, hemi: [0xc4dcf4, 0x8a7c58, 1.9], fog: 0xb6d0e2, fogD: .00034, top: 0x1c59ae, mid: 0x7fb2de, glow: 0xfff0d4, cloud: .4, haze: .5, rays: .35, env: 1.05 },
-    { name: 'Storm front', elev: .5, sun: 0xcad6e0, sunI: 1, hemi: [0xa9b6c2, 0x5a564a, 2.2], fog: 0x77848e, fogD: .0013, top: 0x323d47, mid: 0x5b6974, glow: 0x7c8a94, cloud: 1.3, haze: .75, rays: 0, wet: 1, rain: 1, grip: .9, env: .85 },
+    { name: 'Clear noon', photo: ['kloofendal_48d_partly_cloudy', .4, [.9, 1, .97]], elev: .85, sun: 0xfff4e2, sunI: 4.5, hemi: [0xc4dcf4, 0x8a7c58, 1.9], fog: 0xb6d0e2, fogD: .00034, top: 0x1c59ae, mid: 0x7fb2de, glow: 0xfff0d4, cloud: .4, haze: .5, rays: .35, env: 1.05 },
+    { name: 'Storm front', photo: ['overcast_soil', .16, [.92, 1, 1.08]], elev: .5, sun: 0xcad6e0, sunI: 1, hemi: [0xa9b6c2, 0x5a564a, 2.2], fog: 0x77848e, fogD: .0013, top: 0x323d47, mid: 0x5b6974, glow: 0x7c8a94, cloud: 1.3, haze: .75, rays: 0, wet: 1, rain: 1, grip: .9, env: .85 },
     { name: 'Moonlight', ...NIGHT, hemi: [0x5468a0, 0x2e3038, 1.25], fog: 0x141c30, fogD: .0006, cloud: .4 }],
   pass: [{ name: 'Clear morning' },
-    { name: 'Snowfall', elev: .6, sun: 0xdfe8f4, sunI: 1.3, hemi: [0xc2cedc, 0x9aa2ac, 2.3], fog: 0xb0bcc8, fogD: .0021, top: 0x7e8c9a, mid: 0xa2aebb, glow: 0xb4c0cc, cloud: 1.2, tint: [.98, 1, 1.03], haze: .85, rays: 0, wet: .5, snow: 1, grip: .88, env: .9 },
-    { name: 'Alpenglow', elev: .17, sun: 0xff9466, sunI: 4.4, hemi: [0xa9b0dc, 0x5e5a6a, 1.5], fog: 0xc79aa6, fogD: .0005, top: 0x27407f, mid: 0xb07f9e, glow: 0xff9a5e, cloud: .5, haze: .4, rays: .9 },
+    { name: 'Snowfall', photo: ['snow_field', .46, [.96, 1, 1.06]], elev: .6, sun: 0xdfe8f4, sunI: 1.3, hemi: [0xc2cedc, 0x9aa2ac, 2.3], fog: 0xb0bcc8, fogD: .0021, top: 0x7e8c9a, mid: 0xa2aebb, glow: 0xb4c0cc, cloud: 1.2, tint: [.98, 1, 1.03], haze: .85, rays: 0, wet: .5, snow: 1, grip: .88, env: .9 },
+    { name: 'Alpenglow', photo: ['qwantani_dusk_2', .13, [1.4, .85, .95]], elev: .17, sun: 0xff9466, sunI: 4.4, hemi: [0xa9b0dc, 0x5e5a6a, 1.5], fog: 0xc79aa6, fogD: .0005, top: 0x27407f, mid: 0xb07f9e, glow: 0xff9a5e, cloud: .5, haze: .4, rays: .9 },
     { name: 'Starlight', ...NIGHT, hemi: [0x5a70a8, 0x343840, 1.35], fog: 0x121b2e, fogD: .0007, cloud: .2, haze: .3 }],
   city: [{ name: 'Midnight rain' },
     { name: 'Clear night', wet: 0, rain: 0, grip: 1, fog: 0x15172a, fogD: .0009, cloud: .1, haze: .35, env: 1.3 },
-    { name: 'Blue hour', wet: .6, rain: 0, grip: .97, sun: 0xb8b4e8, sunI: .9, hemi: [0x7c8cd0, 0x5a4454, 2], fog: 0x39406c, fogD: .0009, top: 0x131f4c, mid: 0x4a4f86, glow: 0xd07a78, cloud: .5, env: 1.3, exposure: 1.1 },
-    { name: 'Grey dawn', night: false, wet: 1, rain: 1, grip: .92, elev: .4, sun: 0xe2dccf, sunI: 1.5, hemi: [0xa4b0be, 0x5c5a5a, 2.1], fog: 0x8c97a2, fogD: .0014, top: 0x54636f, mid: 0x8594a0, glow: 0xc8b49c, cloud: 1.1, haze: .75, env: .9, exposure: .95 }],
+    { name: 'Blue hour', photo: ['industrial_sunset', .1, [.9, .85, 1.25]], wet: .6, rain: 0, grip: .97, sun: 0xb8b4e8, sunI: .9, hemi: [0x7c8cd0, 0x5a4454, 2], fog: 0x39406c, fogD: .0009, top: 0x131f4c, mid: 0x4a4f86, glow: 0xd07a78, cloud: .5, env: 1.3, exposure: 1.1 },
+    { name: 'Grey dawn', photo: ['mud_road', .3], night: false, wet: 1, rain: 1, grip: .92, elev: .4, sun: 0xe2dccf, sunI: 1.5, hemi: [0xa4b0be, 0x5c5a5a, 2.1], fog: 0x8c97a2, fogD: .0014, top: 0x54636f, mid: 0x8594a0, glow: 0xc8b49c, cloud: 1.1, haze: .75, env: .9, exposure: .95 }],
   mesa: [{ name: 'High sun' },
-    { name: 'Red dusk', elev: .15, sun: 0xff9250, sunI: 4.8, hemi: [0xc4a4bc, 0x7c4a38, 1.4], fog: 0xd68a62, fogD: .00045, top: 0x2f3f80, mid: 0xc97c70, glow: 0xff8a3c, cloud: .55, haze: .55, rays: 1 },
-    { name: 'Dust storm', elev: .5, sun: 0xffcf96, sunI: 2.1, hemi: [0xd8b48c, 0x8c5c3c, 2], fog: 0xc09468, fogD: .0036, top: 0xa88258, mid: 0xbc9266, glow: 0xffd8a0, cloud: .9, haze: .93, rays: .2, grip: .95, env: .85 },
+    { name: 'Red dusk', photo: ['wasteland_clouds', .3, [1.7, .8, .55]], elev: .15, sun: 0xff9250, sunI: 4.8, hemi: [0xc4a4bc, 0x7c4a38, 1.4], fog: 0xd68a62, fogD: .00045, top: 0x2f3f80, mid: 0xc97c70, glow: 0xff8a3c, cloud: .55, haze: .55, rays: 1 },
+    { name: 'Dust storm', photo: null, elev: .5, sun: 0xffcf96, sunI: 2.1, hemi: [0xd8b48c, 0x8c5c3c, 2], fog: 0xc09468, fogD: .0036, top: 0xa88258, mid: 0xbc9266, glow: 0xffd8a0, cloud: .9, haze: .93, rays: .2, grip: .95, env: .85 },
     { name: 'Desert stars', ...NIGHT, hemi: [0x5868a0, 0x40302c, 1.3], fog: 0x171a2c, fogD: .0005, cloud: .1 }],
 };
 // Fog that warms up toward the sun.
@@ -62,6 +76,12 @@ const grain = R => canvas(512, 512, (x, w, h) => { const im = x.createImageData(
 
 function sky(T, sun) {
   const c = h => new THREE.Color(h);
+  if (T.photo) { const [f, gain, tint = [1, 1, 1]] = T.photo; return new THREE.Mesh(new THREE.SphereGeometry(3500, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { map: { value: skyT[f] }, k: { value: new THREE.Vector3(...tint).multiplyScalar(gain) }, hor: { value: c(T.fog) }, a0: { value: Math.atan2(sun.z, sun.x) }, hz: { value: T.haze ?? .5 }, sun: { value: sun }, t: { value: 0 } },
+    vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); gl_Position.z = gl_Position.w * .99999; }',
+    fragmentShader: `varying vec3 d; uniform sampler2D map; uniform vec3 k,hor,sun; uniform float a0,hz;
+      void main(){ vec3 v=normalize(d); float e=asin(clamp(v.y,-1.,1.))/1.5708; vec3 q=texture2D(map,vec2((atan(v.z,v.x)-a0)/6.28319+.5,max(e,.004))).rgb; q*=q; vec3 c=min(q/(1.004-q),vec3(60.))*k;
+        vec3 h=hor*(1.+vec3(.55,.3,.08)*pow(max(0.,dot(normalize(v.xz),normalize(sun.xz))),6.)); gl_FragColor=vec4(mix(h,c,smoothstep(-.01,.05+.1*hz,v.y)),1.); }` })); }
   return new THREE.Mesh(new THREE.SphereGeometry(3500, 48, 32), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { top: { value: c(T.top) }, mid: { value: c(T.mid) }, hor: { value: c(T.fog) }, glow: { value: c(T.glow) }, sun: { value: sun }, cl: { value: T.cloud }, night: { value: T.night ? 1 : 0 }, t: { value: 0 } },
@@ -89,7 +109,7 @@ const FAR = {
   mesa: (x, z, r) => { const q = fbm(x / 620 + 60, z / 620 + 60, 4) + (ridged(x / 160, z / 160, 2) - .4) * .035; return (330 * smooth(.53, .56, q) + 170 * smooth(.49, .515, q) + 90 * smooth(.38, .5, q)) * smooth(1700, 2300, r) + 60 * fbm(x / 200, z / 200, 3); },
   city: (x, z, r) => { const c = Math.floor(Math.atan2(z, x) * 42), k = noise(c * 7.31 + 500, 3.7), b = fbm(x / 1500 + 40, z / 1500 + 40, 2); return r > 2100 ? 60 + 620 * k * k * smooth(.35, .62, b) * (r < 2700 ? .7 : 1) : 0; },
 };
-function range(st, T, sun, own) {
+function range(st, T, sun, own, rockT) {
   const NA = 640, NR = 15, H = FAR[st.id], g = new THREE.Group(), sunC = new THREE.Color(T.sun).multiplyScalar(T.sunI / Math.PI), h0 = new THREE.Color(T.hemi[0]).multiplyScalar(T.hemi[2] / Math.PI), h1 = new THREE.Color(T.hemi[1]).multiplyScalar(T.hemi[2] / Math.PI);
   const [lo, hi, rk, rk2] = { pass: [0x33472c, 0x54603a, 0x55585c, 0x7c8086], coast: [0x5c5c34, 0x7c7446, 0x7a6350, 0x9a8264], mesa: [0x9a6844, 0xb48458, 0x8c4228, 0xb86a40], city: [0x14161e, 0x1c1e28, 0x1a1c26, 0x242632] }[st.id].map(q => new THREE.Color(q)), snow = new THREE.Color(0xe6edf5);
   const pos = new Float32Array(NA * NR * 3), col = new Float32Array(NA * NR * 3), uv = new Float32Array(NA * NR * 2), N = new THREE.Vector3(), C = new THREE.Color(), D = new THREE.Color();
@@ -126,8 +146,12 @@ function ocean(T, sun) {
 }
 
 // ---- art baked by blender/nature.py ----
-const tl = new THREE.TextureLoader(), [plantT, rockT, turfT, tarT] = await Promise.all(['plants', 'rock', 'turf', 'asphalt'].map(f => tl.loadAsync(new URL(`../models/${f}.png`, import.meta.url).href)));
-plantT.colorSpace = THREE.SRGBColorSpace; for (const t of [rockT, turfT, tarT]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; }
+const tl = new THREE.TextureLoader(), pic = f => tl.loadAsync(new URL(`../models/${f}`, import.meta.url).href), tile = async f => { const q = await pic(f); q.wrapS = q.wrapT = THREE.RepeatWrapping; q.anisotropy = 8; return q; };
+const scan = {}, skyT = {}, SURF = {}; // GPU copies are dropped with each road and come back by themselves when a road needs them again
+const [plantT, tarT] = await Promise.all([pic('plants.png'), tile('s_tarred_gravel.png'), ...['rock_face_03', 'rock_08', 'cliff_side', 'withered_grass', 'sparse_grass', 'snow_02', 'dry_ground_rocks'].flatMap(n => [tile(`s_${n}.png`).then(q => { scan[n] = [q, scan[n]?.[1]]; }), tile(`c_${n}.jpg`).then(q => { scan[n] = [scan[n]?.[0], q]; })]),
+  ...Object.keys(SKIES).map(n => pic(`sky_${n}.jpg`).then(q => { q.wrapS = THREE.RepeatWrapping; q.generateMipmaps = false; q.minFilter = THREE.LinearFilter; skyT[n] = q; }))]);
+for (const [k, a, b] of [['coast', 'rock_face_03', 'withered_grass'], ['pass', 'rock_08', 'sparse_grass'], ['snow', 'rock_08', 'snow_02'], ['mesa', 'cliff_side', 'dry_ground_rocks'], ['city', 'rock_08', 'dry_ground_rocks']]) SURF[k] = [scan[a][0], scan[b][0], scan[a][1], scan[b][1]];
+plantT.colorSpace = THREE.SRGBColorSpace;
 // Relief textures hold brightness in R and the normal in GB; bump() tilts the shading normal using the uv's own direction on screen.
 const BUMP = 'vec3 bump(vec3 N, vec2 n, vec2 uv, vec3 P){ vec3 px=dFdx(P), py=dFdy(P), a=cross(py,N), b=cross(N,px); vec2 ux=dFdx(uv), uy=dFdy(uv); vec3 T=a*ux.x+b*uy.x, B=a*ux.y+b*uy.y; float d=max(dot(T,T),dot(B,B)); return normalize(N+(T*n.x+B*n.y)*(d==0.?0.:inversesqrt(d))); }\n';
 // l holds baked darkness: x = sun blocked by the landscape, y = sky blocked. Meshes without it read 0, fully lit. Clouds drift over everything as a second, moving shadow.
@@ -138,9 +162,10 @@ const relief = (m, key, uni, vs, map, normal, light = '') => { m.customProgramCa
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vL, vW; uniform sampler2D uCl; uniform vec3 uCk;' + (vs ? 'varying float vK, vY; varying vec2 vG;' : '') + Object.keys(uni).map(k => `uniform sampler2D ${k};`).join('') + BUMP).replace('#include <map_fragment>', map).replace('#include <normal_fragment_maps>', normal).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SHADE + (std ? 'reflectedLight.directSpecular*=sv; reflectedLight.indirectSpecular*=1.-vL.y*.8;' : '') + light);
 }; return m; };
 // Cliffs: the broad layer of rock is stretched into level beds in the desert, and into upright weathering streaks elsewhere.
-const landMat = (c, beds, city) => relief(new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color().setScalar(c) }), 'land' + !!beds + !!city, { rockT, turfT }, true,
-  `vec3 rA=texture2D(rockT,vG*1.9).rgb, tA=texture2D(turfT,vG*4.7).rgb; float mR=texture2D(rockT,${beds ? 'vec2(vG.y*.07+rA.r*.03,vY*.043+rA.r*.02)' : 'vec2(vG.y*.75,vY*.028+vG.x*.1)'}).r, mT=texture2D(turfT,vG*.53).r, kk=smoothstep(.25,.75,vK+(rA.r-.5)*.9), mm=texture2D(turfT,vW*.0041).r, m2=texture2D(rockT,vW*.013+.3).r;
+const landMat = (c, beds, city, [rockT, turfT, rockC, turfC]) => relief(new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color().setScalar(c) }), 'land' + !!beds + !!city, { rockT, turfT, rockC, turfC }, true,
+  `vec3 rA=texture2D(rockT,vG*2.6).rgb, tA=texture2D(turfT,vG*4.7).rgb; float mR=texture2D(rockT,${beds ? 'vec2(vG.y*.07+rA.r*.03,vY*.043+rA.r*.02)' : 'vec2(vG.y*.75,vY*.028+vG.x*.1)'}).r, mT=texture2D(turfT,vG*.53).r, kk=smoothstep(.25,.75,vK+(rA.r-.5)*.9), mm=texture2D(turfT,vW*.0041).r, m2=texture2D(rockT,vW*.013+.3).r;
    diffuseColor.rgb*=mix(vec3((.25+1.5*tA.r)*(.45+1.1*mT)),${beds ? '(.35+1.3*rA.r)*mix(vec3(.62,.5,.5),vec3(1.32,1.22,1.12),smoothstep(.3,.68,mR))' : '(.2+1.6*rA.r)*(.3+1.4*mR)*vec3(1.)'},kk);
+   float white=smoothstep(.45,.75,min(vColor.r,vColor.b)); diffuseColor.rgb*=mix(mix(texture2D(turfC,vG*4.7).rgb,texture2D(rockC,vG*2.6).rgb,kk)*2.,vec3(1.),white);
    diffuseColor.rgb*=mix(vec3(.66,.72,.7),vec3(1.3,1.22,1.1),smoothstep(.3,.7,mm*.6+m2*.4));`,
   'normal=bump(normal,mix((tA.gb-.5)*1.9,(rA.gb-.5)*2.8,kk),vG,-vViewPosition);', city ? 'reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.6,1.05,.7)*exp(-vG.x*.22);' : '');
 const leafMat = () => { const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: plantT, alphaTest: .42, alphaToCoverage: true, side: THREE.DoubleSide }); m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3,.6,.1))), diffuseColor.rgb, .68); vec2 lx = dFdx(vMapUv) * 1024., ly = dFdy(vMapUv) * 1024.; diffuseColor.a *= 1. + .28 * max(0., .5 * log2(max(dot(lx, lx), dot(ly, ly))));').replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n#if NUM_DIR_LIGHTS > 0\n reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.1,1.15,.5) * directionalLights[0].color * .16 * pow(max(0., dot(-normalize(vViewPosition), directionalLights[0].direction)), 4.);\n#endif'); }; return m; }; // both sides of a leaf card shade like the crown they belong to; alpha grows with distance, or mipmaps would thin far trees to sticks
@@ -204,8 +229,10 @@ function propGeos(st, R, T) {
 
 export function buildWorld(st, p, oneWay, mood = 0) {
   const T = { night: false, rays: 1, wet: 0, grip: 1, tint: null, ...THEMES[st.id], ...MOODS[st.id][mood] }, mesa = st.id === 'mesa', lit = T.night && st.id !== 'city', R = rng(st.seed + 5), root = new THREE.Group(), trash = [], city = st.id === 'city', coast = st.id === 'coast', pass = st.id === 'pass';
+  if (T.photo) { const [f, gain, tint = [1, 1, 1]] = T.photo, s = SKIES[f]; for (const [k, q] of [['fog', 'hor'], ['mid', 'mid'], ['top', 'top']]) T[k] = new THREE.Color(...s[q].map((v, i) => v * tint[i] * gain)); if (s.el) T.elev = Math.max(.15, Math.tan(s.el * Math.PI / 180)); }
+  const [rockT, turfT, rockC, turfC] = SURF[st.id === 'pass' && T.snow ? 'snow' : st.id];
   const sun = new THREE.Vector3(AZ[0], T.elev, AZ[1]).normalize(), own = o => (trash.push(o), o);
-  const dome = sky(T, sun); dome.frustumCulled = false; dome.renderOrder = 10; root.add(dome); own(dome.geometry); own(dome.material); dome.add(range(st, T, sun, own));
+  const dome = sky(T, sun); dome.frustumCulled = false; dome.renderOrder = 10; root.add(dome); own(dome.geometry); own(dome.material); if (T.photo) own(skyT[T.photo[0]]); for (const q of [rockT, turfT, rockC, turfC]) own(q); dome.add(range(st, T, sun, own, rockT));
   let sea; if (coast) { sea = ocean(T, sun); root.add(sea); own(sea.geometry); own(sea.material); }
   const n = p.n, CH = 40, chunks = [];
   for (let c = 0; c * CH < n - 1; c++) { const g = new THREE.Group(); g.userData.s = (c + .5) * CH * STEP; root.add(g); chunks.push(g); }
@@ -213,7 +240,7 @@ export function buildWorld(st, p, oneWay, mood = 0) {
   const tun = new Uint8Array(n), tunnels = []; if (pass) for (const f of [.27, .56, .8]) { const a = n * f | 0, b = a + 26 + R() * 14 | 0; tunnels.push([a, b]); for (let i = a; i <= b; i++) tun[i] = 1; }
   // ---- terrain ----
   const COL = mesa ? [ROAD, 10.4, 12.6, 14.5, 16.5, 18.5, 21, 24, 28, 34, 44, 66, 110, 210, 380, 620] : [ROAD, 10.4, 13, 17, 23, 32, 46, 68, 100, 150, 230, 360, 620], m = COL.length, V = [], cliff = s => smooth(.36, .64, noise(s / 700, 3)), gorge = (s, side) => smooth(.4, .58, noise(s / 620 + st.seed, 5 + side * .35)) * smooth(250, 600, s); // 0 open desert, 1 walls close in
-  const bakes = [], landM = own(landMat(city ? 1.3 : 1.45, mesa, city)); landM.side = THREE.DoubleSide; V.tex = own(grain(R));
+  const bakes = [], landM = own(landMat(city ? 1.3 : 1.45, mesa, city, [rockT, turfT, rockC, turfC])); landM.side = THREE.DoubleSide; V.tex = own(grain(R));
   for (const side of [-1, 1]) {
     const pos = new Float32Array(n * m * 3), nor = new Float32Array(n * m * 3), col = new Float32Array(n * m * 3), uv = new Float32Array(n * m * 2), rk = new Float32Array(n * m);
     for (let i = 0; i < n; i++) {
@@ -240,7 +267,7 @@ export function buildWorld(st, p, oneWay, mood = 0) {
       }
     }
     const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Color(), D = new THREE.Color(), get = (i, j, v) => v.fromArray(pos, (clamp(i, 0, n - 1) * m + clamp(j, 0, m - 1)) * 3), t = new THREE.Vector3();
-    const pal = (coast ? [0x7a7040, 0x535b34, 0x7d6450, 0xa58a6c] : pass ? [0x4e5a30, 0x38472a, 0x5a5b5e, 0x8c8c8c] : mesa ? [0xb0764a, 0x94603c, 0x94503a, 0xb27452] : [0x1b1c22, 0x15161b, 0x22232a, 0x22232a]).map(h => new THREE.Color(h)), snow = new THREE.Color(0xe8eff6), sand = new THREE.Color(coast ? 0x9a8262 : mesa ? 0xb88458 : 0x77736a), dry = new THREE.Color(coast ? 0xa08a50 : pass ? 0x7c7446 : 0x8a8450), P = new THREE.Vector3();
+    const pal = (coast ? [0x7a7040, 0x535b34, 0x7d6450, 0xa58a6c] : pass ? [0x4e5a30, 0x38472a, 0x5a5b5e, 0x8c8c8c] : mesa ? [0xb0764a, 0x94603c, 0x94503a, 0xb27452] : [0x1b1c22, 0x15161b, 0x22232a, 0x22232a]).map(h => new THREE.Color(h)), snow = new THREE.Color(0xd2dae2), sand = new THREE.Color(coast ? 0x9a8262 : mesa ? 0xb88458 : 0x77736a), dry = new THREE.Color(coast ? 0xa08a50 : pass ? 0x7c7446 : 0x8a8450), P = new THREE.Vector3();
     for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
       get(i, j + 1, A).sub(get(i, j - 1, t)); get(i + 1, j, B).sub(get(i - 1, j, t)); A.cross(B).normalize(); if (A.y < 0) A.negate(); const q = (i * m + j) * 3; A.toArray(nor, q); get(i, j, P);
       const v = fbm(P.x * .03, P.z * .03, 3), v2 = noise(P.x * .13, P.y * .3 + P.z * .13);

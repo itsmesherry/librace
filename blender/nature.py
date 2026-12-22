@@ -1,6 +1,6 @@
 # Makes the scenery art. Run: Blender -b -P blender/nature.py -- <outdir>
 # plants.png: 2x2 atlas (fir branch, leaf clump / grass tuft, scrub), near-neutral colour so the game can tint it.
-# rock/turf/asphalt.png: tileable, R = brightness, GB = surface normal xy.
+# Ground, rock, road and skies are photo scans: see scans.py.
 import bpy, sys, math, random, os, numpy as np
 from mathutils import Vector, Matrix
 OUT = sys.argv[sys.argv.index('--') + 1]; TMP = bpy.app.tempdir
@@ -11,23 +11,6 @@ def norm(a): return (a - a.min()) / (a.max() - a.min())
 def noise(lo, hi, p=1.0, ax=1, ay=1):  # band-limited periodic noise with 1/f^p falloff
     f = np.hypot(fx * ax, fy * ay); g = np.where((f >= lo) & (f <= hi), 1 / np.maximum(f, 1) ** p, 0); return norm(np.fft.ifft2(np.fft.fft2(rs.randn(N, N)) * g).real)
 def blur(a, s): return np.fft.ifft2(np.fft.fft2(a) * np.exp(-2 * (math.pi * s / N) ** 2 * (fx ** 2 + fy ** 2))).real
-def cells(c, jx=0, jy=0):  # periodic Voronoi: nearest, second nearest, cell value
-    P = rs.rand(c, c, 2); val = rs.rand(c, c); yy, xx = np.mgrid[0:N, 0:N] / N * c; xx = xx + jx; yy = yy + jy; ix, iy = np.floor(xx).astype(int), np.floor(yy).astype(int); d1 = np.full((N, N), 9.); d2 = d1.copy(); v = d1.copy()
-    for oy in (-1, 0, 1):
-        for ox in (-1, 0, 1):
-            gx, gy = ix + ox, iy + oy; q = P[gy % c, gx % c]; d = np.hypot(gx + q[..., 0] - xx, gy + q[..., 1] - yy); n = d < d1; d2 = np.where(n, d1, np.minimum(d2, d)); v = np.where(n, val[gy % c, gx % c], v); d1 = np.where(n, d, d1)
-    return d1, d2, v
-def save(name, h, alb, k):
-    dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * k; dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * k; l = np.sqrt(dx * dx + dy * dy + 1); px = np.ones((N, N, 4), np.float32); px[..., 0] = np.clip(alb, 0, 1); px[..., 1] = .5 - .5 * dx / l; px[..., 2] = .5 - .5 * dy / l
-    im = bpy.data.images.new(name, N, N); im.colorspace_settings.name = 'Non-Color'; im.pixels.foreach_set(px.ravel()); im.filepath_raw = f'{OUT}/{name}.png'; im.file_format = 'PNG'; im.save(); print('TEX', name, round(float(px[..., 0].mean()), 3))
-w1, w2 = noise(2, 40, 1.4) - .5, noise(2, 40, 1.4) - .5
-a1, a2, av = cells(7, w1 * 1.6, w2 * 1.6); b1, b2, bv = cells(22, w1 * 4, w2 * 4)
-h = av * .5 + np.clip((a2 - a1) * 3, 0, 1) * .22 + bv * .16 + np.clip((b2 - b1) * 3, 0, 1) * .08 + noise(3, 400, 1.3) * .5 + (1 - np.abs(noise(4, 200, 1.4, .35, 1) * 2 - 1)) * .25
-cav = h - blur(h, 14); save('rock', h, .5 + cav * 1.1 + (noise(2, 30, 1.2) - .5) * .35 + (noise(60, 500, .3) - .5) * .22, 34)
-t = sum(noise(20, 500, .5, *((1, .18) if q % 2 else (.18, 1))) for q in range(4)) / 4; t = norm(t) * .6 + noise(8, 60, 1) * .5; cav = t - blur(t, 8); save('turf', t, .5 + cav * 1.5 + (noise(2, 24, 1.1) - .5) * .4, 16)
-s1, s2, sv = cells(150); u1, u2, uv = cells(64); st = np.clip((s2 - s1) * 2.2, 0, 1) * (.5 + .5 * sv); big = np.clip((u2 - u1) * 2.6, 0, 1) * (uv > .72); h = np.maximum(st * .7, big) + noise(3, 60, 1) * .25
-save('asphalt', h, .5 + (sv - .5) * .34 * np.clip(st * 2, 0, 1) + big * (uv - .8) * .7 - (1 - np.clip((s2 - s1) * 5, 0, 1)) * .16 + (noise(2, 16, 1) - .5) * .16, 1.7)
-
 # smoke.png: 2x2 puffs, R = density, GB = surface normal, so the sun can light one side
 sm = np.zeros((N, N, 4), np.float32); sm[..., 3] = 1; H = N // 2; yy, xx = np.mgrid[0:H, 0:H] / H * 2 - 1
 for q in range(4):
