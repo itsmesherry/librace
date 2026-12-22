@@ -314,7 +314,6 @@ export function buildWorld(st, p, oneWay, mood = 0) {
           y += lerp(dn, up, w); if (tun[i]) y = Math.max(y, p.y[i] + 10 + Math.min(d - 10, 40) * .5);
         }
         if ((coast && side < 0 || pass) && d > 14) y += (Math.abs(2 * fbm(x * .013 + 7, z * .013 + 7, 3) - 1) - .22) * Math.min(d - 14, 110) * .34; // gullies and spurs
-        if (tun[i] && j === 1) y = p.y[i] + 9;
         const q = (i * m + j) * 3; pos[q] = x; pos[q + 1] = y; pos[q + 2] = z;
         if (j) arc += Math.hypot(x - pos[q - 3], y - pos[q - 2], z - pos[q - 1]); uv[(i * m + j) * 2] = arc / 14; uv[(i * m + j) * 2 + 1] = i * STEP / 14;
       }

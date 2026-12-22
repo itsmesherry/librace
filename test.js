@@ -1,6 +1,6 @@
 // Every car must be able to drive every stage cleanly, and hard hits must register.
 import assert from 'node:assert';
-import { CARS, STAGES, COP, ease, pull, line, follow, effort, sees, clamp, buildPath, at, steerTo, assist, newCar, autopilot, stepCar, collide } from './src/sim.js';
+import { CARS, STAGES, COP, ease, pull, line, follow, effort, sees, clamp, buildPath, stand, height, at, steerTo, assist, newCar, autopilot, stepCar, collide } from './src/sim.js';
 import * as K from './src/career.js';
 for (const st of STAGES) {
   const p = buildPath(st);
@@ -62,4 +62,9 @@ for (let i = 0; i < 600; i++) stepCar(a, { thr: 0, brk: 0 }, p, 1 / 120); assert
 { // the racing line cuts bends without leaving the road, and traffic that follows the gap rule stops short of a parked car
   for (const st of STAGES) { const p = buildPath(st), run = f => { const c = newCar(CARS[0], 60, 1.8); let t = 0; while (c.s < p.finish) { autopilot(c, p, 1 / 120, f(c.s)); t += 1 / 120; assert(Math.abs(c.d) < 7.5 && !c.ev.some(e => e[0] === 'wall')); c.ev.length = 0; } return t; }; assert(run(s => line(p, s)) < run(() => 1.8) + .3, 'racing line is slower on ' + st.name); }
   let g = 125, v = 31, hard = 0; for (let t = 0; t < 30; t += 1 / 60) { const a = clamp(follow(g, 0) - v, -9 / 60, 3 / 60); hard = Math.min(hard, a * 60); v += a; g -= v / 60; } assert(g > 1 && v < .5 && hard > -8.9, `traffic stops ${g.toFixed(1)} m short, braking ${-hard.toFixed(1)}`); }
+{ // all four tyres meet the road, whichever way the car points
+  const p = buildPath(STAGES[1]), o = { g: [] }; let worst = 0;
+  for (let s = 300; s < p.finish; s += 37) for (const d of [-7, 0, 6]) for (const yaw of [0, .4, -.9, 3.1]) { stand(p, s, d, yaw, -1.3, 1.35, .8, o); [[-.8, -1.3], [.8, -1.3], [-.8, 1.35], [.8, 1.35]].forEach(([x, z], i) => worst = Math.max(worst, Math.abs(o.y - z * Math.tan(o.pitch) + x * Math.tan(o.roll) - o.g[i]))); }
+  assert(worst < .06, 'wheel travel needed ' + worst);
+}
 console.log('ok');

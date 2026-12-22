@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { makePost } from './post.js';
-import { CARS, COP, STAGES, LANE, WALL, clamp, lerp, noise, smooth, ease, pull, line, follow, effort, sees, buildPath, sample, height, at, newCar, stepCar, steerTo, assist, tooFast, brakeHelp, autopilot, collide, curveSpeed, crash, vs } from './sim.js';
+import { CARS, COP, STAGES, LANE, WALL, clamp, lerp, noise, smooth, ease, pull, line, follow, effort, sees, buildPath, stand, sample, height, at, newCar, stepCar, steerTo, assist, tooFast, brakeHelp, autopilot, collide, curveSpeed, crash, vs } from './sim.js';
 import { buildWorld, MOODS } from './world.js';
 import * as K from './career.js';
 import { menus, gauge, strip as roadLine } from './menu.js';
@@ -261,19 +261,26 @@ function sparks(c, hit) { sample(path, c.s, c.d, Q); for (let i = 0; i < Math.mi
 
 // ---- visuals ----
 function spring(q, i, to, w, z, dt) { q[i + 1] += ((to - q[i]) * w * w - 2 * z * w * q[i + 1]) * dt; q[i] += q[i + 1] * dt; } // q[i] position, q[i + 1] speed
+const ROLL = [[.98, .12], [1, .85], [.72, 1.32]]; // sill, shoulder and roof edge: a rolling car rests on whichever is lowest
 function place(e, dt) {
   const v = e.vis, t = !!e.dir; if (e.dead || e.out) return; if (mode !== 'menu') v.g.visible = Math.abs(e.s - me.s) < 1300; if (!v.g.visible) return;
-  sample(path, e.s, e.d, Q); if (t || e.y === null || e.state === 'wait' || e.state === 'block' && !e.crash) e.y = Q.y; if (t) e.gy = Q.y;
-  v.g.position.set(Q.x, e.y, Q.z); const yaw = t ? (e.dir < 0 ? Math.PI : 0) + e.yaw : e.psi, flat = e.air ? .4 : 1;
-  v.g.rotation.set(Math.atan(Q.slope) * Math.cos(yaw) * flat, -(Q.h + yaw), -Math.atan(Q.bank) * Math.cos(yaw)); v.blob.visible = !e.air && !e.ghost;
+  if (t || e.y === null || e.state === 'wait' || e.state === 'block' && !e.crash) e.y = height(path, e.s, e.d); const lift = t ? 0 : Math.max(0, e.y - height(path, e.s, e.d)); if (t) e.gy = e.y;
+  // A knock can turn the car's heading in one step; the body takes a moment to follow.
+  const aim = t ? (e.dir < 0 ? Math.PI : 0) + e.yaw : e.psi, turn = e.was === undefined ? 0 : aim - e.was, most = 3.5 * dt; e.was = aim; e.lagY = dt > 0 && Math.abs(turn) < 2 ? ((e.lagY || 0) - (turn - clamp(turn, -most, most))) * Math.exp(-9 * dt) : 0;
+  const yaw = aim + e.lagY, S = v.shell, zF = S.axles[0], zR = S.axles[1], tw = S.tw[0], P = e.pose ||= { g: [0, 0, 0, 0], tip: 1 };
+  const over = Math.max(0, Math.abs(e.d) + Math.abs(Math.cos(yaw)) * v.W / 2 + Math.abs(Math.sin(yaw)) * v.L / 2 - WALL + .05), d = e.d - Math.sign(e.d) * over; // a car turned sideways is longer than it is wide: its corners stop at the rail too
+  sample(path, e.s, d, Q); stand(path, e.s, d, yaw, zF, zR, tw, P); P.tip += ((lift > .06 ? .4 : 1) - P.tip) * Math.min(1, dt * 7);
+  v.g.position.set(Q.x, P.y + lift, Q.z); v.g.rotation.set(P.pitch * P.tip, -(Q.h + yaw), P.roll); v.blob.visible = lift < .7 && !e.ghost; v.blob.position.y = .012 - lift;
+  for (const [i, w] of v.wheels.entries()) { const z = i < 2 ? zF : zR, x = i % 2 ? tw : -tw; w.hub.position.y = .345 + clamp(P.g[i] - (P.y + lift - z * Math.tan(P.pitch * P.tip) + x * Math.tan(P.roll)), -.06, .08); } // each wheel follows its own bit of road
   const b = v.body; if (dt > 0) { // the body rides on springs: leans, dives, squats, floats over crests and settles after a landing
     const q = e.sus ||= new Float32Array(7), av = Math.abs(e.v), up = t ? 0 : (e.vy - q[6]) / dt; q[6] = e.vy || 0;
     const rough = e.air ? 0 : (noise(e.s * (e.off ? .9 : .22), 3) - .5) * Math.min(1, av / 30) * (e.off ? .05 : .012);
-    spring(q, 0, clamp((t ? 0 : e.alat) * .0042, -.07, .07) + (e.off ? rough * .5 : 0), 11, .55, dt); spring(q, 2, clamp((e.along || 0) * .003, -.046, .034), 10, .42, dt); spring(q, 4, e.air ? .045 : clamp(up * -.0022, -.03, .03) + rough, 14, .34, dt);
-    b.rotation.z = q[0]; b.rotation.x = q[2]; b.position.y = q[4] = clamp(q[4], -.055, .06);
+    spring(q, 0, clamp((t ? 0 : e.alat) * .0028, -.045, .045) + (e.off ? rough * .5 : 0), 11, .6, dt); spring(q, 2, clamp((e.along || 0) * .002, -.024, .02), 10, .5, dt); spring(q, 4, e.air ? .045 : clamp(up * -.0022, -.03, .03) + rough, 14, .4, dt);
+    q[4] = clamp(q[4], -.045, .06); const k = Math.min(1, .06 / Math.max(.001, Math.abs(q[0]) * .9 + Math.abs(q[2]) * 2 - q[4])); // bump stops: no corner drops more than 6 cm, so the sills stay off the road
+    b.rotation.z = q[0] * k; b.rotation.x = q[2] * k; b.position.y = q[4] < 0 ? q[4] * k : q[4];
   } else if (e.sus) { e.sus.fill(0); b.rotation.set(0, 0, 0); b.position.y = 0; }
   if (t && e.v > 1 && mode !== 'menu' && (e.sig > 0 || Math.abs(e.lane - e.d) > .3 && e.wreck <= 0)) { const n = clock * 1.5 | 0; if (e.blink !== n && Math.abs(e.s - me.s) < 220) { e.blink = n; const h = Q.h + yaw, sd = Math.sign((e.sig > 0 ? e.to : e.lane) - e.d) * e.dir * (e.W / 2 - .16), fx = Math.sin(h), fz = -Math.cos(h), l = e.L / 2 + .06; puff(Q.x - fx * l - fz * sd, e.y + .82, Q.z - fz * l + fx * sd, [fx * e.v, Q.slope * e.v * e.dir, fz * e.v], .42, .34, 0, [6, 2.1, .1], 1, .01); } } // amber indicator
-  if (e.crash > 0) { e.roll = (e.roll || 0) + e.spin * dt * (e.air ? 1 : .35); if (e.crash < .6) e.roll *= 1 - dt * 6; v.g.rotation.z += e.roll; v.g.rotation.y += e.roll * .35; v.g.position.y += Math.abs(Math.sin(e.roll)) * .9; } else e.roll = 0;
+  if (e.crash > 0) { e.roll = (e.roll || 0) + e.spin * dt * (e.air ? 1 : .35); if (e.crash < .6) e.roll *= 1 - dt * 6; v.g.rotation.z += e.roll; v.g.rotation.y += e.roll * .35; const sn = Math.abs(Math.sin(e.roll)), cs = Math.cos(e.roll); v.g.position.y += Math.max(0, ...ROLL.map(([x, y]) => x * sn - y * cs)); } else e.roll = 0;
   const fast = Math.abs(e.v) > 13; for (const w of v.wheels) { w.spokes.visible = !fast; w.blur.visible = fast; w.spin.rotation.x -= e.v * dt / .345; if (w.front) w.hub.rotation.y = t ? 0 : -e.delta; }
   v.mats.tail.emissiveIntensity = (t ? e.brk : e.brk > .05) ? 4.5 : world.T.night ? 1.5 : .8;
   { const q = e === me ? burn : Math.min(1, e.burn || 0); v.flame.visible = q > .05; if (q) v.flame.scale.set(1, 1, q * (.7 + Math.random() * .7)); }
@@ -285,7 +292,7 @@ function place(e, dt) {
     for (const s of [-1, 1]) {
       const rx = px + Math.cos(h) * s * .85 - fx * 1.35, rz = pz + Math.sin(h) * s * .85 - fz * 1.35, gy = e.y - Q.slope * 1.35;
       if (sl && !e.off) {
-        if (e.v > 1) skid(e, s, rx, e.y + .02 - Q.slope * 1.3 - Q.bank * s * .8, rz, h);
+        if (e.v > 1) skid(e, s, rx, e.pose.g[s < 0 ? 2 : 3] + .012, rz, h);
         const back = burnout ? -4.5 * hard : e.v * .22; for (let q = e === me ? .55 * hard + .15 : .18 * hard; q > Math.random(); q--) puff(rx + rnd(.3) - fx * .2, gy + .16, rz + rnd(.3) - fz * .2, [fx * back + Math.cos(h) * s * (.5 + Math.random()) + rnd(1.4), .35 + Math.random() * .9, fz * back + Math.sin(h) * s * (.5 + Math.random()) + rnd(1.4)], 1 + Math.random() * (.5 + hard), .6, 1.7 + hard * .7, [.86, .86, .88], .42 + .55 * hard);
       } else e['sk' + s] = null;
       if (e.off && e.v > 12 && Math.random() < .5) puff(rx, gy + .2, rz, [fx * e.v * .3 + rnd(1), .9, fz * e.v * .3 + rnd(1)], 1.1, .6, 3.4, [.62, .48, .34], .35);

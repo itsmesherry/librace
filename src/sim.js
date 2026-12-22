@@ -51,6 +51,13 @@ export function height(p, s, d) {
   const f = clamp(s / STEP, 1, p.n - 3), i = f | 0, t = f - i, y = p.y, a = y[i - 1], b = y[i], c = y[i + 1], e = y[i + 2];
   return b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - e + t * (3 * (b - c) + e - a))) - d * at(p.bank, s);
 }
+// How a car stands on the road as drawn: a plane under its four wheels, whichever way it points. zF, zR: axles behind the centre (front is negative), tw: half track.
+const VERGE = (p, s, d) => height(p, s, d) - clamp((Math.abs(d) - ROAD) / 2, 0, 1) * .12;
+export function stand(p, s, d, yaw, zF, zR, tw, o) {
+  const c = Math.cos(yaw), n = Math.sin(yaw), q = 1 / (1 - d * at(p.k, s)), g = o.g; let i = 0;
+  for (const z of [zF, zR]) for (const x of [-tw, tw]) g[i++] = VERGE(p, s - (z * c + x * n) * q, d - z * n + x * c);
+  const f = (g[0] + g[1]) / 2, b = (g[2] + g[3]) / 2; o.y = f + (b - f) * -zF / (zR - zF); o.pitch = Math.atan((f - b) / (zR - zF)); o.roll = Math.atan((g[1] + g[3] - g[0] - g[2]) / (4 * tw)); return o;
+}
 export function sample(p, s, d, o = {}) {
   const h = at(p.h, s); o.h = h; o.k = at(p.k, s); o.bank = at(p.bank, s);
   o.x = at(p.x, s) + Math.cos(h) * d; o.z = at(p.z, s) + Math.sin(h) * d; o.y = height(p, s, d);
