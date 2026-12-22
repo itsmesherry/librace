@@ -1,15 +1,25 @@
 // Every car must be able to drive every stage cleanly, and hard hits must register.
 import assert from 'node:assert';
 import { CARS, STAGES, COP, buildPath, at, steerTo, assist, newCar, autopilot, stepCar, collide } from './src/sim.js';
+import * as K from './src/career.js';
 for (const st of STAGES) {
   const p = buildPath(st);
   for (let i = 1; i < p.n; i++) assert(p.z[i] < p.z[i - 1], 'road doubled back');
   for (const spec of [...CARS, COP]) {
     const c = newCar(spec, 60, 1.8); let t = 0, walls = 0, top = 0, air = 0;
     while (c.s < p.finish && t < 600) { autopilot(c, p, 1 / 120, 1.8); t += 1 / 120; walls += c.ev.filter(e => e[0] !== 'land').length; c.ev.length = 0; top = Math.max(top, c.v); air += c.air; assert(Number.isFinite(c.s + c.d + c.v + c.y)); }
-    console.log(st.id.padEnd(6), spec.id.padEnd(8), t.toFixed(1) + 's', 'top', (top * 2.237 | 0) + 'mph', 'walls', walls, 'air', (air / 120).toFixed(1));
+    console.log(st.name.padEnd(19), spec.id.padEnd(8), t.toFixed(1) + 's', 'top', (top * 2.237 | 0) + 'mph', 'walls', walls, 'air', (air / 120).toFixed(1));
     assert(t < 400, 'did not finish'); assert.equal(walls, 0);
   }
+}
+{ // the career: par times are honest, silver everywhere opens every chapter, money keeps pace with the field, nothing can be bought twice
+  STAGES.forEach((st, i) => { const p = buildPath(st), c = newCar(CARS[2], 60, 1.8); let t = 0; while (c.s < p.finish) { autopilot(c, p, 1 / 120, 1.8); t += 1 / 120; } assert(Math.abs(t - K.PAR[i]) < 2, `par for ${st.name} should be ${t.toFixed(0)}`); });
+  for (const medal of [2, 3]) { const c = K.fresh(); let ev; while (ev = K.nextEvent(c)) { let id = [...c.own].sort((a, b) => K.rating(b, c.up[b]) - K.rating(a, c.up[a]))[0];
+    for (const w of ['aurelian', 'halcyon', 'ibex']) if (K.rating(w) > K.rating(id, c.up[id]) + .2 && K.buy(c, w)) id = w; for (const q of ['engine', 'tyres', 'brakes', 'nitro']) if (K.rating(id, c.up[id]) < ev.need) K.upgrade(c, id, q);
+    const gap = ev.need - K.rating(id, c.up[id]); assert(gap < 1, `${ev.name}: car ${gap.toFixed(1)} behind the field`); K.award(c, ev, medal); }
+    assert.equal(Object.keys(c.medals).length, 25); console.log('career on medal', medal, 'ends with', c.cash, 'credits and', c.own.join(' ')); }
+  const c = K.fresh(); assert(!K.buy(c, 'aurelian') && !K.buy(c, 'corvid') && c.cash === 2000); const e = K.CHAPTERS[0].events[0]; const a = K.award(c, e, 3), b = K.award(c, e, 1); assert(a.pay > b.pay && c.medals[e.id] === 3, 'a worse rerun must not cost the medal');
+  assert.equal(K.judge(e, { place: 2 }), 2); assert.equal(K.judge(e, { place: 4 }), 0); assert.equal(K.judge({ type: 'escape' }, { tickets: 0 }), 3); assert.equal(K.judge(K.CHAPTERS[0].events[4], { place: 2 }), 0);
 }
 const human = [];
 // A "human": throttle always held, digital left/right, 0.2 s late, decides 10x a second. With assist on this must be playable.
@@ -19,7 +29,7 @@ for (const st of STAGES) for (const spec of CARS) {
     if (t >= next) { next += .1; const e = (1.8 - c.d) * .02 - c.phi + at(p.k, c.s + c.v * .5) * c.v * .45; /* aims half a second up the road, like eyes do */ q.push(e > .035 ? 1 : e < -.035 ? -1 : 0); st8 = q.shift(); }
     steerTo(c, st8, 1 / 120); stepCar(c, assist(c, { thr: 1, brk: 0 }, p, 1 / 120, true), p, 1 / 120); t += 1 / 120; top = Math.max(top, c.v); out = Math.max(out, Math.abs(c.d - 1.8)); walls += c.ev.filter(e => e[0] === 'wall').length; c.ev.length = 0;
   }
-  console.log('human', st.id.padEnd(6), spec.id.padEnd(8), t.toFixed(0) + 's top', top * 2.237 | 0, 'walls', walls, 'worst drift', out.toFixed(1) + 'm'); human.push(walls);
+  console.log('human', st.name.padEnd(19), spec.id.padEnd(8), t.toFixed(0) + 's top', top * 2.237 | 0, 'walls', walls, 'worst drift', out.toFixed(1) + 'm'); human.push(walls);
 }
 assert(Math.max(...human) <= 1, 'human driver keeps hitting walls ' + human);
 const p = buildPath(STAGES[0]);

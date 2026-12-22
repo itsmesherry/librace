@@ -5,15 +5,17 @@
 import bpy, bmesh, sys, math, random
 import numpy as np
 from mathutils import Vector, Matrix
+from mathutils.bvhtree import BVHTree
 A = sys.argv[sys.argv.index('--') + 1:]; OUT = A[0]; PREV = A[A.index('--preview') + 1] if '--preview' in A else None
 WANT = [a for a in A[1:] if not a.startswith('--') and a != PREV]
 R, ARCH = .345, .392
+LO = False  # building the light version: fewer segments on small parts
 
 # ring rows: (y, front/back sweep, [(x, z) * 11])
 def ring(floor, w, rock, mid, sh, belt, gb, gt, re, rm, c): return [(w * .6, floor), (w * .93, floor + .01), rock, mid, sh, belt, gb, gt, re, rm, (0, c)]
 CARS = {
  # low mid-engine wedge
- 'halcyon': dict(ax=(1.30, -1.32), tw=.812, tyre=(.245, .315), wind=(3, 5), side=(3, 7), rearg=(7, 8), scoop=(7, (3, 4)), eye=(-.35, .10, 1.0), wing=1, spokes=10, st=[
+ 'halcyon': dict(rear='I:vent2', ax=(1.30, -1.32), tw=.812, tyre=(.245, .315), wind=(3, 5), side=(3, 7), rearg=(7, 8), scoop=(7, (3, 4)), eye=(-.35, .10, 1.0), wing=1, spokes=10, st=[
   (2.18, .34, ring(.13, .84, (.86, .24), (.87, .36), (.85, .48), (.76, .545), (.66, .57), (.48, .585), (.34, .59), (.18, .595), .595)),
   (1.78, .16, ring(.13, .95, (.955, .27), (.95, .43), (.95, .60), (.87, .70), (.74, .69), (.56, .665), (.40, .665), (.20, .67), .675)),
   (1.30, .06, ring(.13, .96, (.965, .29), (.965, .48), (.975, .69), (.89, .795), (.77, .77), (.59, .73), (.42, .735), (.21, .745), .75)),
@@ -27,7 +29,7 @@ CARS = {
   (-1.86, -.03, ring(.18, .96, (.97, .34), (.975, .55), (.975, .81), (.90, .92), (.74, .925), (.53, .92), (.40, .925), (.21, .93), .93)),
   (-2.12, -.10, ring(.24, .91, (.925, .38), (.93, .56), (.925, .77), (.86, .885), (.72, .905), (.53, .91), (.40, .912), (.21, .915), .915))]),
  # long-bonnet front-engine GT
- 'solenne': dict(ax=(1.42, -1.38), tw=.80, tyre=(.255, .305), wind=(4, 6), side=(4, 8), rearg=(7, 9), scoop=(3, (3,)), eye=(-.36, -.30, 1.07), wing=0, spokes=7, st=[
+ 'solenne': dict(rear='T:bar', ax=(1.42, -1.38), tw=.80, tyre=(.255, .305), wind=(4, 6), side=(4, 8), rearg=(7, 9), scoop=(3, (3,)), eye=(-.36, -.30, 1.07), wing=0, spokes=7, st=[
   (2.28, .32, ring(.14, .82, (.84, .26), (.855, .42), (.84, .58), (.76, .655), (.66, .68), (.48, .70), (.34, .71), (.18, .715), .72)),
   (1.92, .16, ring(.14, .93, (.94, .28), (.945, .47), (.94, .67), (.865, .775), (.74, .785), (.56, .785), (.40, .80), (.20, .815), .82)),
   (1.42, .06, ring(.14, .955, (.96, .30), (.96, .51), (.97, .745), (.885, .865), (.76, .855), (.58, .845), (.42, .865), (.21, .885), .89)),
@@ -41,7 +43,7 @@ CARS = {
   (-1.92, -.03, ring(.20, .94, (.95, .35), (.955, .57), (.95, .82), (.875, .93), (.725, .945), (.52, .955), (.40, .965), (.21, .975), .98)),
   (-2.20, -.12, ring(.26, .88, (.895, .39), (.90, .58), (.895, .775), (.83, .89), (.70, .925), (.52, .94), (.40, .945), (.21, .95), .95))]),
  # compact rear-engine coupe
- 'ibex': dict(ax=(1.22, -1.20), tw=.79, tyre=(.235, .305), wind=(3, 5), side=(3, 7), rearg=(6, 8), scoop=None, eye=(-.35, .02, 1.10), wing=2, spokes=5, st=[
+ 'ibex': dict(rear='P:rbump', ax=(1.22, -1.20), tw=.79, tyre=(.235, .305), wind=(3, 5), side=(3, 7), rearg=(6, 8), scoop=None, eye=(-.35, .02, 1.10), wing=2, spokes=5, st=[
   (2.02, .32, ring(.14, .80, (.82, .26), (.835, .41), (.82, .56), (.745, .635), (.65, .655), (.47, .655), (.34, .655), (.18, .66), .66)),
   (1.66, .16, ring(.14, .91, (.92, .28), (.925, .47), (.925, .68), (.845, .80), (.71, .785), (.53, .735), (.38, .73), (.20, .735), .74)),
   (1.22, .06, ring(.14, .925, (.935, .30), (.94, .51), (.945, .75), (.855, .885), (.73, .87), (.57, .815), (.41, .815), (.21, .825), .83)),
@@ -54,6 +56,34 @@ CARS = {
   (-1.60, .0, ring(.18, .945, (.96, .34), (.965, .56), (.96, .80), (.88, .905), (.715, .90), (.52, .91), (.40, .925), (.21, .94), .945)),
   (-1.90, -.06, ring(.22, .90, (.915, .37), (.925, .56), (.91, .75), (.84, .845), (.69, .85), (.51, .845), (.39, .85), (.21, .855), .86)),
   (-2.06, -.14, ring(.26, .84, (.86, .40), (.865, .56), (.85, .70), (.785, .785), (.66, .80), (.50, .80), (.38, .80), (.21, .805), .805))]),
+ # boxy little rally coupe
+ 'corvid': dict(ax=(1.24, -1.22), tw=.835, tyre=(.235, .235), wind=(3, 5), side=(3, 8), rearg=(8, 10), scoop=None, eye=(-.36, .02, 1.22), wing=3, spokes=6, hard=1.25, flare=.055, tips=(.50, .60), rear='B:panel', st=[
+  (2.00, .12, ring(.16, .85, (.87, .28), (.885, .45), (.88, .66), (.83, .765), (.72, .785), (.54, .795), (.38, .80), (.20, .80), .80)),
+  (1.72, .06, ring(.16, .90, (.915, .30), (.925, .50), (.925, .75), (.865, .845), (.74, .86), (.56, .865), (.40, .87), (.20, .875), .88)),
+  (1.24, .03, ring(.16, .905, (.915, .31), (.925, .53), (.925, .80), (.87, .895), (.76, .91), (.58, .915), (.42, .925), (.21, .93), .935)),
+  (.78, .10, ring(.16, .90, (.91, .27), (.895, .49), (.92, .81), (.87, .915), (.80, .935), (.67, .95), (.49, .96), (.25, .97), .975)),
+  (.46, .07, ring(.16, .90, (.91, .26), (.89, .49), (.92, .815), (.875, .925), (.815, .955), (.70, 1.24), (.54, 1.265), (.27, 1.28), 1.285)),
+  (.16, .04, ring(.16, .90, (.91, .26), (.89, .49), (.92, .82), (.875, .93), (.82, .965), (.69, 1.355), (.57, 1.405), (.29, 1.425), 1.43)),
+  (-.32, .0, ring(.16, .90, (.91, .26), (.89, .49), (.92, .825), (.875, .935), (.82, .97), (.685, 1.375), (.565, 1.425), (.29, 1.445), 1.45)),
+  (-.82, .0, ring(.16, .90, (.91, .27), (.90, .50), (.925, .83), (.875, .94), (.815, .975), (.675, 1.355), (.555, 1.405), (.28, 1.425), 1.43)),
+  (-1.24, .0, ring(.17, .905, (.915, .31), (.925, .54), (.93, .835), (.875, .945), (.80, .98), (.65, 1.27), (.53, 1.315), (.27, 1.335), 1.34)),
+  (-1.56, .0, ring(.19, .905, (.915, .34), (.925, .56), (.925, .83), (.865, .945), (.775, .985), (.61, 1.10), (.49, 1.125), (.25, 1.14), 1.145)),
+  (-1.86, -.02, ring(.22, .89, (.90, .37), (.91, .57), (.905, .82), (.85, .94), (.745, .985), (.57, 1.0), (.43, 1.005), (.22, 1.01), 1.01)),
+  (-1.98, -.05, ring(.26, .86, (.875, .40), (.885, .57), (.88, .79), (.825, .90), (.72, .945), (.55, .955), (.42, .96), (.21, .96), .96))]),
+ # long-tail hypercar: cabin far forward, wheels standing proud of the body, everything else swept back
+ 'aurelian': dict(ax=(1.40, -1.40), tw=.815, tyre=(.255, .335), wind=(3, 5), side=(3, 7), rearg=(7, 8), scoop=(7, (3, 4)), eye=(-.31, .36, .94), wing=4, spokes=9, tips=(-.07, .07), tipz=.02, rear='I:vent2', st=[
+  (2.26, .46, ring(.10, .84, (.86, .19), (.87, .30), (.85, .42), (.76, .475), (.64, .455), (.48, .44), (.34, .44), (.18, .445), .445)),
+  (1.90, .20, ring(.10, .945, (.95, .23), (.95, .42), (.95, .605), (.86, .695), (.72, .645), (.55, .56), (.40, .55), (.20, .555), .56)),
+  (1.40, .06, ring(.10, .96, (.97, .26), (.97, .48), (.975, .70), (.87, .79), (.73, .73), (.58, .645), (.42, .655), (.21, .675), .68)),
+  (1.02, .22, ring(.10, .955, (.96, .23), (.92, .44), (.955, .67), (.86, .765), (.735, .755), (.60, .735), (.45, .765), (.23, .79), .795)),
+  (.56, .16, ring(.10, .955, (.96, .22), (.865, .42), (.935, .665), (.845, .765), (.735, .795), (.585, .95), (.45, .975), (.23, .995), 1.0)),
+  (.10, .08, ring(.10, .955, (.96, .22), (.845, .41), (.93, .675), (.845, .785), (.735, .825), (.545, 1.035), (.42, 1.07), (.22, 1.085), 1.09)),
+  (-.36, .0, ring(.10, .955, (.965, .23), (.86, .42), (.94, .70), (.855, .81), (.72, .845), (.515, 1.045), (.395, 1.08), (.20, 1.095), 1.10)),
+  (-.84, .0, ring(.10, .965, (.98, .25), (.93, .45), (.98, .745), (.88, .85), (.70, .865), (.47, 1.015), (.35, 1.05), (.18, 1.065), 1.07)),
+  (-1.40, .0, ring(.12, .98, (.99, .29), (.99, .51), (.995, .79), (.89, .89), (.68, .865), (.44, .93), (.32, .965), (.16, .985), .99)),
+  (-1.94, .0, ring(.18, .965, (.975, .33), (.98, .54), (.98, .78), (.88, .865), (.67, .83), (.44, .845), (.32, .865), (.16, .88), .885)),
+  (-2.36, -.03, ring(.26, .94, (.95, .38), (.955, .56), (.95, .735), (.865, .81), (.68, .795), (.46, .79), (.33, .795), (.16, .80), .80)),
+  (-2.64, -.10, ring(.32, .89, (.90, .43), (.905, .57), (.90, .695), (.83, .765), (.68, .765), (.47, .765), (.34, .765), (.17, .77), .77))]),
  # everyday traffic
  'sedan': dict(ax=(1.42, -1.38), tw=.79, tyre=(.215, .215), wind=(3, 5), side=(3, 8), rearg=(7, 9), scoop=None, eye=(-.36, 0, 1.2), wing=0, spokes=5, plain=1, st=[
   (2.28, .24, ring(.19, .82, (.835, .32), (.845, .48), (.83, .64), (.76, .72), (.66, .745), (.48, .76), (.34, .77), (.18, .775), .78)),
@@ -81,6 +111,19 @@ CARS = {
   (-1.70, .0, ring(.25, .885, (.905, .41), (.91, .66), (.905, .92), (.86, 1.035), (.80, 1.08), (.665, 1.44), (.53, 1.50), (.27, 1.525), 1.53)),
   (-1.96, -.04, ring(.28, .86, (.88, .43), (.89, .67), (.885, .91), (.835, 1.03), (.77, 1.07), (.67, 1.12), (.51, 1.14), (.26, 1.15), 1.155)),
   (-2.08, -.08, ring(.31, .83, (.85, .45), (.86, .67), (.855, .88), (.80, .99), (.73, 1.03), (.60, 1.05), (.46, 1.06), (.24, 1.065), 1.065))]),
+ 'van': dict(ax=(1.62, -1.58), tw=.83, tyre=(.215, .215), wind=(3, 5), side=(3, 5), rearg=(10, 10), scoop=None, eye=(-.40, .85, 1.75), wing=0, spokes=5, plain=1, lift=.12, st=[
+  (2.52, .16, ring(.26, .88, (.90, .42), (.91, .62), (.905, .84), (.85, .95), (.75, .99), (.54, 1.01), (.38, 1.02), (.20, 1.025), 1.03)),
+  (2.30, .10, ring(.26, .935, (.95, .43), (.96, .68), (.955, .95), (.90, 1.07), (.79, 1.11), (.60, 1.13), (.43, 1.145), (.22, 1.155), 1.16)),
+  (1.92, .08, ring(.26, .95, (.965, .43), (.97, .70), (.965, 1.03), (.92, 1.15), (.82, 1.19), (.64, 1.22), (.46, 1.24), (.23, 1.25), 1.255)),
+  (1.62, .10, ring(.26, .95, (.965, .43), (.97, .71), (.965, 1.07), (.93, 1.19), (.86, 1.235), (.72, 1.29), (.52, 1.31), (.26, 1.32), 1.325)),
+  (1.12, .08, ring(.26, .95, (.965, .40), (.97, .71), (.965, 1.09), (.94, 1.22), (.90, 1.265), (.80, 1.76), (.60, 1.80), (.30, 1.82), 1.825)),
+  (.66, .04, ring(.26, .95, (.965, .40), (.97, .71), (.968, 1.09), (.95, 1.23), (.925, 1.275), (.83, 2.00), (.68, 2.09), (.34, 2.12), 2.125)),
+  (.40, .0, ring(.26, .95, (.965, .40), (.97, .71), (.97, 1.09), (.955, 1.23), (.935, 1.28), (.84, 2.02), (.69, 2.12), (.34, 2.15), 2.155)),
+  (-.40, .0, ring(.26, .95, (.965, .40), (.97, .71), (.97, 1.09), (.957, 1.23), (.94, 1.28), (.845, 2.03), (.695, 2.13), (.35, 2.16), 2.165)),
+  (-1.20, .0, ring(.26, .95, (.965, .42), (.97, .71), (.97, 1.09), (.957, 1.23), (.94, 1.28), (.845, 2.03), (.695, 2.13), (.35, 2.16), 2.165)),
+  (-1.95, .0, ring(.28, .95, (.965, .44), (.97, .71), (.97, 1.09), (.955, 1.23), (.935, 1.28), (.84, 2.02), (.69, 2.12), (.34, 2.15), 2.155)),
+  (-2.42, -.01, ring(.30, .94, (.955, .46), (.96, .72), (.96, 1.09), (.945, 1.23), (.925, 1.28), (.83, 1.99), (.68, 2.09), (.34, 2.12), 2.125)),
+  (-2.56, -.03, ring(.33, .91, (.93, .48), (.935, .73), (.935, 1.08), (.92, 1.22), (.90, 1.27), (.80, 1.93), (.65, 2.02), (.32, 2.05), 2.055))]),
 }
 
 def reset():
@@ -89,7 +132,7 @@ MATS = {  # name: colour, metallic, roughness, emission
  'paint': ((.55, .015, .012), .45, .28, 0), 'glass': ((.012, .015, .018), 0, .03, 0), 'black': ((.012, .012, .013), .1, .22, 0), 'gap': ((.002, .002, .002), 0, .9, 0),
  'grille': ((.01, .01, .011), .3, .55, 0), 'bucket': ((.018, .018, .02), .8, .3, 0), 'drl': ((1, 1, 1), 0, .3, 6), 'tail': ((.5, .008, .006), 0, .25, 2.5), 'lens': ((.6, .62, .65), 0, .03, 0),
  'tlens': ((.16, .003, .003), 0, .05, 0),
- 'interior': ((.022, .021, .022), 0, .8, 0), 'chrome': ((.75, .76, .78), 1, .16, 0), 'rubber': ((.014, .014, .015), 0, .85, 0), 'rim': ((.42, .43, .45), 1, .24, 0), 'spokes': ((.42, .43, .45), 1, .24, 0), 'skin': ((.42, .24, .16), 0, .6, 0), 'suit': ((.05, .06, .09), 0, .8, 0), 'helmet': ((.78, .78, .76), 0, .2, 0), 'disc': ((.32, .32, .33), 1, .38, 0), 'caliper': ((.75, .07, .02), .1, .35, 0), 'plate': ((.8, .8, .78), 0, .5, 0)}
+ 'interior': ((.022, .021, .022), 0, .8, 0), 'chrome': ((.75, .76, .78), 1, .16, 0), 'rubber': ((.014, .014, .015), 0, .85, 0), 'rim': ((.42, .43, .45), 1, .24, 0), 'spokes': ((.42, .43, .45), 1, .24, 0), 'skin': ((.42, .24, .16), 0, .6, 0), 'suit': ((.05, .06, .09), 0, .8, 0), 'helmet': ((.78, .78, .76), 0, .2, 0), 'disc': ((.32, .32, .33), 1, .38, 0), 'caliper': ((.75, .07, .02), .1, .35, 0), 'plate': ((.8, .8, .78), 0, .5, 0), 'barrel': ((.10, .10, .105), 1, .35, 0), 'cloth': ((.10, .035, .025), 0, .85, 0), 'white': ((.75, .75, .73), 0, .45, 0), 'amber': ((.8, .25, .02), 0, .3, 0)}
 def mat(n):
     m = bpy.data.materials.get(n)
     if m: return m
@@ -109,7 +152,7 @@ def sharp(o, deg=32):
     for e in bm.edges: e.smooth = not (len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(deg))
     bm.to_mesh(o.data); bm.free(); return o
 def bevel(o, w, seg=2):
-    m = o.modifiers.new('b', 'BEVEL'); m.width = w; m.segments = seg; m.limit_method = 'ANGLE'; m.angle_limit = .6; return apply(o)
+    m = o.modifiers.new('b', 'BEVEL'); m.width = w; m.segments = 1 if LO else seg; m.limit_method = 'ANGLE'; m.angle_limit = .6; return apply(o)
 def apply(o):
     dg = bpy.context.evaluated_depsgraph_get(); me = bpy.data.meshes.new_from_object(o.evaluated_get(dg)); o.modifiers.clear(); o.data = me; return o
 def box(name, m, size, loc, rot=(0, 0, 0), bev=.006):
@@ -172,25 +215,32 @@ def cage(S):
                 for s in (1, -1):
                     f = bm.faces.new((F[q, k, s], F[q + 1, k, s], F[q + 1, k + 1, s], F[q, k + 1, s])); f.normal_update()
                     if (f.normal.y > 0) != front: f.normal_flip()
-                    f.material_index = pid(S['face'](q, k, front))
-        for (q, k, s), v in F.items(): v[row] = q
-    fascia(0, True); fascia(N - 1, False)
+                    f.material_index = pid(S['face'](q, k, front, S))
+        for (q, k, s), v in F.items():
+            v[row] = q
+            if v not in own: own[v] = q
+    own = {v: None for v in V.values()}; fascia(0, True); fascia(N - 1, False)
     bm.verts.index_update(); bm.edges.ensure_lookup_table()
     line = {}
     for (i, k, s), v in V.items(): line[v] = (i, k)
     for e in bm.edges:
         a, b = (line.get(v) for v in e.verts)
-        if a and b and a[1] == b[1]: e[crease] = {4: .72, 2: .62, 1: .8, 7: .62, 5: .2}.get(a[1], 0)
+        if a and b and a[1] == b[1]: e[crease] = min(1, {4: .72, 2: .62, 1: .8, 7: .62, 5: .2}.get(a[1], 0) * S.get('hard', 1))
+        qa, qb = (own.get(v) for v in e.verts)  # bumper lines, so the nose reads as folded metal and not a balloon
+        if qa and qa == qb: e[crease] = {1: .5, 2: .7, 3: .55}.get(qa, 0)
+        if a and b and a[0] == b[0] and a[0] in (0, N - 1) and a[1] >= 5 and b[1] >= 5: e[crease] = .45 if a[0] else .3
         fm = {names[f.material_index][:2] for f in e.link_faces}
         if len(fm) > 1 and fm & {'I:', 'L:', 'T:'}: e[crease] = max(e[crease], .75)
         if len(fm) > 1 and 'G:' in fm: e[crease] = max(e[crease], .5)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     return bm, names
 
-def faces_sport(q, k, front):
+def faces_sport(q, k, front, S):
+    if front and S.get('hard'): return {0: 'L:head' if k in (5, 6) else 'I:mid' if k >= 7 else 'P:fbump', 1: 'P:fbump', 2: 'I:low' if k >= 6 else 'P:fbump', 3: 'B:split'}[q]
     if front: return {0: 'L:head' if k in (5, 6) else 'P:fbump', 1: 'P:fbump', 2: 'I:side' if k in (5, 6) else 'I:mid', 3: 'B:split'}[q]
-    return {0: 'P:rbump', 1: 'T:tail' if k <= 7 else 'B:panel', 2: 'P:rbump' if k <= 8 else 'P:rbump', 3: 'I:vent' if k == 6 else 'B:diff'}[q]
-def faces_plain(q, k, front):
+    return {0: 'P:rbump', 1: S['rear'] if k > 7 or S['rear'] == 'T:bar' else 'T:tail', 2: 'P:rbump', 3: 'I:vent' if k == 6 else 'B:diff'}[q]
+def faces_plain(q, k, front, S):
+    if S['st'][5][2][10][1] > 2 and not front: return {0: 'P:deck', 1: 'T:tail' if k in (5, 6) else 'P:rbump', 2: 'P:rbump', 3: 'B:diff'}[q]  # van
     if front: return {0: 'L:head' if k in (5, 6) else 'I:mid' if k >= 7 else 'P:fbump', 1: 'P:fbump', 2: 'I:low' if k >= 7 else 'P:fbump', 3: 'B:split'}[q]
     return {0: 'T:tail' if k in (5, 6) else 'P:deck', 1: 'P:rbump', 2: 'P:rbump', 3: 'B:diff'}[q]
 
@@ -201,24 +251,25 @@ def shell(key, S, level):
     m = o.modifiers.new('s', 'SUBSURF'); m.levels = level; m.boundary_smooth = 'PRESERVE_CORNERS'; bm = bmesh.new(); bm.from_mesh(apply(o).data); bpy.data.objects.remove(o)
     P = lambda f: names[f.material_index]
     # wheel arches: flare, then cut a true circle and give the lip thickness
-    lift = S.get('lift', 0); wz = R + lift * .3
+    lift = S.get('lift', 0); wz = R + lift * .3; flare = S.get('flare', .022)
     for v in bm.verts:
         for ay in S['ax']:
             d = math.hypot(v.co.y - ay, v.co.z - wz)
-            if abs(v.co.x) > .7 and v.co.z > .2: v.co.x += math.copysign(.022 * math.exp(-((d - ARCH) / .055) ** 2), v.co.x)
+            if abs(v.co.x) > .7 and v.co.z > .2: v.co.x += math.copysign(flare * (math.exp(-((d - ARCH) / .055) ** 2) if flare < .03 else min(1, max(0, (.545 - d) / .075)) ** .6), v.co.x)
     f0, r0 = S['ax']; tri = lambda t: max(0, 1 - abs(t))
     for v in bm.verts:
         x, y, z = v.co; s = math.copysign(1, x)
         if abs(x) > .78 and z < .9:
-            t = (y - r0) / (f0 - r0); w = min(1, max(0, (t + .1) / .15)) * min(1, max(0, (1.0 - t) / .2)); zl = (.60 if not S.get('plain') else .74) - .10 * t; v.co.x += s * w * (.016 * tri((z - zl) / .05) - .014 * tri((z - zl + .13) / .11))
+            t = (y - r0) / (f0 - r0); w = min(1, max(0, (t + .1) / .15)) * min(1, max(0, (1.0 - t) / .2)); zl = (.60 if not S.get('plain') else .74) - .10 * t; q = z - zl; v.co.x += s * w * (.016 * (max(0, 1 - q / .022) if q > 0 else max(0, 1 + q / .20)) - .006)  # one crisp crease, falling away below
         elif S['st'][S['wind'][0]][0] + .05 < y < S['st'][1][0] and z > .5: xl = .30 + .10 * (S['st'][0][0] - y) / 1.4; v.co.z += (.013 * min(1, max(0, (xl + .012 - abs(x)) / .022))) * min(1, (S['st'][1][0] - y) / .12) * min(1, (y - S['st'][S['wind'][0]][0] - .05) / .2)
+    skin = BVHTree.FromBMesh(bm)
     for ay in S['ax']:
         rad = lambda v: math.hypot(v.co.y - ay, v.co.z - wz); side = lambda c: abs(c.x) > (.56 if c.z < .4 else .78)  # never reach into a low bonnet
         for e in [e for e in bm.edges if all(side(v.co) for v in e.verts)]:
             a, b = e.verts; ra, rb = rad(a), rad(b)
             if (ra - ARCH) * (rb - ARCH) < 0:
                 v = a if abs(ra - ARCH) < abs(rb - ARCH) else b; r = rad(v)
-                if r > .05: v.co.y = ay + (v.co.y - ay) * ARCH / r; v.co.z = wz + (v.co.z - wz) * ARCH / r
+                if r > .05: v.co.y = ay + (v.co.y - ay) * ARCH / r; v.co.z = wz + (v.co.z - wz) * ARCH / r; h = skin.ray_cast(Vector((math.copysign(2, v.co.x), v.co.y, v.co.z)), Vector((-math.copysign(1, v.co.x), 0, 0)))[0]; v.co.x = h.x if h and abs(h.x) > .7 else v.co.x
         # a quad with one corner inside: keep its outer triangle, or the edge comes out saw-toothed
         for f in [f for f in bm.faces if len(f.verts) == 4 and side(f.calc_center_median())]:
             vs = list(f.verts); ins = [i for i in range(4) if rad(vs[i]) < ARCH - .0015]
@@ -237,7 +288,7 @@ def shell(key, S, level):
         parts.setdefault(name, []).append(sharp(obj(name, nb, m), 40)); return parts[name][-1]
     bm.normal_update()
     groups = {}
-    for f in bm.faces: groups.setdefault((P(f), f.calc_center_median().x > 0 if P(f)[0] in 'ILTG' and P(f) not in ('I:mid', 'I:low', 'G:wind', 'G:rear') else 0), []).append(f)
+    for f in bm.faces: groups.setdefault((P(f), f.calc_center_median().x > 0 if P(f)[0] in 'ILTG' and P(f) not in ('I:mid', 'I:low', 'I:vent2', 'T:bar', 'G:wind', 'G:rear') else 0), []).append(f)
     slots = ['paint', 'black', 'gap', 'grille', 'bucket']; final = {}
     glass, extra = [], []
     # lamps: clear lens at the surface, light guide just under it, bucket behind
@@ -245,9 +296,12 @@ def shell(key, S, level):
         if n[0] in 'LT':
             zs = [f.calc_center_median() for f in fs]; lo, hi = min(c.z for c in zs), max(c.z for c in zs); h = hi - lo; xs = [abs(c.x) for c in zs]; x0, x1 = min(xs), max(xs)
             head = n[0] == 'L'; rl = bm.verts.layers.float['row']; rq = [sum(v[rl] for v in f.verts) / len(f.verts) for f in fs]; q0, q1 = min(rq), max(rq); band = [f for f, u in zip(fs, rq) if (((u - q0) / (q1 - q0) > .84) if head else (.14 < (u - q0) / (q1 - q0) < .36 or .64 < (u - q0) / (q1 - q0) < .86))]
-            take(band, 'drl' if head else 'tail', -.010, 'drl' if head else 'tail'); take(fs, 'lens' if head else 'tlens', .0015, 'lens' if head else 'tlens')
+            if S.get('hard') and head:  # round lamps with a glowing ring
+                for t in (.24, .74): c = min(zs, key=lambda c: abs((abs(c.x) - x0) / (x1 - x0) - t) + abs((c.z - lo) / h - .5)); q = lathe('ring', 'drl', [(0, .040), (.008, .046), (0, .052), (-.004, .046), (0, .040)], 24, 'y'); q.data.transform(Matrix.Translation(c + Vector((0, -.022, 0)))); parts.setdefault('drl', []).append(q)
+                band = []
+            if band: take(band, 'drl' if head else 'tail', -.010, 'drl' if head else 'tail'); take(fs, 'lens' if head else 'tlens', .0015, 'lens' if head else 'tlens')
             if head:
-                for t in (.30, .52, .74):
+                for t in ((.24, .74) if S.get('hard') else (.30, .52, .74)):
                     c = min(zs, key=lambda c: abs((abs(c.x) - x0) / (x1 - x0) - t) + abs((c.z - lo) / h - .62)); bs = bmesh.new(); bmesh.ops.create_uvsphere(bs, u_segments=16, v_segments=10, radius=min(.034, h * .30)); bmesh.ops.translate(bs, vec=c + Vector((0, -.06, -.012)), verts=bs.verts); parts.setdefault('chrome', []).append(obj('proj', bs, 'chrome'))
         if n[0] == 'G': glass += fs
     take(glass, 'glass', -.004, 'glass')
@@ -278,8 +332,8 @@ def shell(key, S, level):
     be = [e for e in bm.edges if e.is_boundary]; r = bmesh.ops.extrude_edge_only(bm, edges=be); ev = [g for g in r['geom'] if isinstance(g, bmesh.types.BMVert)]
     bm.normal_update(); black = names.index('B:sill')
     for v in ev:
-        near = [ay for ay in S['ax'] if abs(math.hypot(v.co.y - ay, v.co.z - wz) - ARCH) < .012 and abs(v.co.x) > .6]
-        if near: v.co.x -= math.copysign(.05, v.co.x)
+        near = [ay for ay in S['ax'] if abs(math.hypot(v.co.y - ay, v.co.z - wz) - ARCH) < .03 and abs(v.co.x) > .6]
+        if near: v.co.x -= math.copysign(.09, v.co.x)
         elif v.co.z > .6: v.co += Vector((-v.co.x * .025, 0, -.018))
         else: v.co.z += .03
     for g in r['geom']:
@@ -291,12 +345,13 @@ def shell(key, S, level):
     parts['body'] = [sharp(o, 38)]; return parts
 
 def wheel(width, spokes, plain, lo):
-    w = width / 2; o = []; n = 28 if lo else 56
+    w = width / 2; o = []; n = 24 if lo else 56
     o.append(lathe('tyre', 'rubber', [(-w + .012, .266), (-w - .002, .284), (-w - .004, .312), (-w + .010, .335), (-w + .03, R), (-w * .38, R + .001), (-w * .37, R - .008), (-w * .31, R - .008), (-w * .30, R + .001), (w * .30, R + .001), (w * .31, R - .008), (w * .37, R - .008), (w * .38, R + .001), (w - .03, R), (w - .010, .335), (w + .002, .322), (w + .005, .320), (w + .005, .312), (w + .002, .310), (w + .002, .284), (w - .012, .266)], n))
-    o.append(lathe('barrel', 'disc', [(-w + .01, .272), (-w + .012, .258), (w - .06, .246), (w - .014, .262), (w - .002, .276), (w + .001, .282), (w - .006, .272), (w - .03, .254)], n))
-    o.append(lathe('disc', 'disc', [(-.012, .07), (-.012, .205), (.012, .205), (.012, .07)], 20 if lo else 40, loc=(w - .12, 0, 0)))
+    o.append(lathe('barrel', 'barrel', [(-w + .01, .272), (-w + .012, .258), (w - .06, .246), (w - .014, .262), (w - .002, .276), (w + .001, .282), (w - .006, .272), (w - .03, .254)], n))
+    o.append(lathe('disc', 'disc', [(-.012, .07), (-.012, .205), (.012, .205), (.012, .125), (.022, .12), (.022, .07)], 20 if lo else 48, loc=(w - .12, 0, 0)))
+    for i in range(0 if lo or plain else 12): a = i / 12 * math.tau; q = box('slot', 'gap', (.004, .006, .066), (w - .1075, 0, .165), bev=0); q.data.transform(Matrix.Rotation(a, 4, 'X')); o.append(q)
     o.append(lathe('hub', 'spokes', [(w - .10, .0001), (w - .10, .060), (w - .050, .056), (w - .036, .032), (w - .030, .0001)], 24))
-    o.append(box('cal', 'caliper', (.06, .085, .17), (w - .115, .172, .02), (0, 0, 0), .012))
+    o.append(box('cal', 'caliper', (.07, .075, .20), (w - .110, .180, .02), (0, 0, 0), .012))
     twin = .055 if spokes < 9 else 0
     for i in range(spokes):
         for t in ((-twin, twin) if twin and not plain else (0,)):
@@ -317,8 +372,50 @@ def splitter(o, st):  # thin blade that follows the nose in plan, with upturned 
         for k in range(4): bm.faces.new((p[k], p[(k + 1) % 4], q[(k + 1) % 4], q[k]))
     bm.faces.new(rows[0]); bm.faces.new(rows[-1]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); o.append(sharp(obj('split', bm, 'interior')))
     lo, hi = r[2][1] - .06, r[3][1] - .035
-    for i in range(25):
+    for i in range(0 if LO else 25):
         x = (-.5 + i / 24) * .98; o.append(box('vbar', 'black', (.005, .010, hi - lo), (x, y0 - sw * (x / w) ** 2 + .05 * (1 - (x / w) ** 2) - .036, (lo + hi) / 2), bev=0))
+def loft(name, m, rows, deg=40):  # rows of equal point loops -> closed skin
+    bm = bmesh.new(); vs = [[bm.verts.new(p) for p in r] for r in rows]; n = len(rows[0])
+    for p, q in zip(vs, vs[1:]):
+        for k in range(n): bm.faces.new((p[k], p[(k + 1) % n], q[(k + 1) % n], q[k]))
+    bm.faces.new(vs[0]); bm.faces.new(vs[-1]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); return sharp(obj(name, bm, m), deg)
+def text(s, m, size, loc, rot):
+    c = bpy.data.curves.new('t', 'FONT'); c.body = s; c.size = size; c.extrude = .003; c.align_x = 'CENTER'; c.align_y = 'CENTER'; c.resolution_u = 1 if LO else 3; c.space_character = 1.35; o = bpy.data.objects.new('t', c); bpy.context.scene.collection.objects.link(o)
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(o); q = bpy.data.objects.new('txt', me); bpy.context.scene.collection.objects.link(q); me.materials.clear(); me.materials.append(mat(m)); me.transform(Matrix.LocRotScale(Vector(loc), __import__('mathutils').Euler(rot), None)); return q
+AERO = [(.13, .0), (.08, .018), (0, .024), (-.09, .014), (-.14, .004), (-.09, -.002), (0, -.004), (.08, -.008)]
+def drop(S, x, y): h = S['skin'].ray_cast(Vector((x, y, 3)), Vector((0, 0, -1))); return h[0].z, math.atan2(h[1].x, h[1].z), -math.atan2(h[1].y, h[1].z)  # height and tilt of the bodywork under a point
+def extras(key, S, o):  # what makes each car itself
+    st = S['st']; ty = st[-1][0]; tr = st[-1][2]
+    if S.get('plain'): return
+    zt = (tr[4][1] + tr[3][1]) / 2; o.append(text({'halcyon': 'HALCYON', 'solenne': 'SOLENNE', 'ibex': 'IBEX', 'corvid': 'CORVID R', 'aurelian': 'AURELIAN'}[key], 'chrome', .075 if key != 'ibex' else .10, (0, ty - .068, zt if key == 'ibex' else (tr[4][1] + tr[5][1]) / 2 - .012), (math.pi / 2, 0, 0)))
+    if key in ('halcyon', 'aurelian'):
+        for q in range(0 if LO else 4): o.append(box('slat', 'interior', (.86, .012, .008), (0, ty - .018, tr[3][1] + (tr[4][1] - tr[3][1]) * (q + .7) / 4.4), (.3, 0, 0), .002))
+        for q in range(0 if LO else 9): o.append(box('slatv', 'interior', (.006, .010, tr[4][1] - tr[3][1]), (-.4 + q * .1, ty - .008, zt), bev=0))
+    if key == 'corvid':
+        for i, x in enumerate((-.42, -.15, .15, .42)):  # lamp pod
+            y = st[0][0] + .015; z = .70; r = .092 if abs(x) < .3 else .098
+            for n, m, pr in (('can', 'black', [(-.10, .0001), (-.09, r * .72), (-.02, r), (.012, r), (.012, r * .93), (.0, r * .90)]), ('refl', 'white', [(0, r * .90), (-.03, r * .5), (-.034, .0001)]), ('bulb', 'chrome', [(-.03, .022), (-.008, .018), (-.004, .0001)])):
+                q = lathe(n, m, pr, 24, 'y'); n == 'refl' and q.data.polygons[0].normal.y < 0 and q.data.flip_normals(); q.data.transform(Matrix.Translation((x, y, z))); o.append(q)
+            q = lathe('glass', 'lens', [(.008, r * .92), (.018, r * .5), (.020, .0001)], 24, 'y'); q.data.transform(Matrix.Translation((x, y, z))); o.append(q)
+        o.append(box('podbar', 'black', (1.06, .02, .025), (0, st[0][0] - .06, .605), bev=.006))
+        o.append(loft('scoop', 'black', [[(x * w, y, z0 + b * h) for x, b in ((-1, -.3), (-.86, .8), (-.6, 1), (.6, 1), (.86, .8), (1, -.3))] for y, w, z0, h in ((.10, .20, 1.415, .085), (-.10, .20, 1.44, .075), (-.42, .15, 1.45, .012))]))
+        o.append(box('scoopin', 'gap', (.32, .01, .05), (0, .103, 1.45), bev=.01))
+        prof = [(a * .95, b) for a, b in AERO]; o.append(loft('lip', 'paint', [[(x * .57, -1.30 + a - .05 * x * x, 1.385 - .03 * x * x + b) for a, b in prof] for x in [-1 + i / 10 for i in range(21)]], 50))
+        for s in (1, -1): o.append(box('lipstay', 'black', (.02, .14, .07), (s * .40, -1.24, 1.355), bev=.004)); [o.append(box('flap', 'black', (.24, .012, .26), (s * .82, ay - .44, .25), (.12, 0, 0), .004)) for ay in S['ax']]
+        for s in (1, -1):
+            for q in range(5): y = 1.18 + q * .05; z, rx, ry = drop(S, s * .32, y); o.append(box('ventb', 'gap', (.20, .044, .004), (s * .32, y, z + .001), (ry, rx, 0), 0)); o.append(box('vane', 'black', (.20, .026, .004), (s * .32, y, z + .006), (ry + .35, rx, 0), 0))
+        o.append(box('skid', 'disc', (.86, .30, .012), (0, st[0][0] - .14, .175), (-.35, 0, 0), .004))
+    if key == 'aurelian':
+        ys = [-.78 - i * .12 for i in range(16)]; ridge = lambda y: float(np.interp(-y, [-s[0] for s in st], [s[2][10][1] for s in st]))
+        o.append(loft('fin', 'paint', [[(-.009, y, ridge(y) - .03), (-.004, y, ridge(y) + .26 * min(1, i / 9) ** 1.4), (.004, y, ridge(y) + .26 * min(1, i / 9) ** 1.4), (.009, y, ridge(y) - .03)] for i, y in enumerate(ys)]))
+        wy, wz2 = -2.50, 1.04
+        o.append(loft('wing', 'black', [[(x * .90, wy + a * 1.05 + .08 * x * x, wz2 + b) for a, b in AERO] for x in [-1 + i / 12 for i in range(25)]], 50))
+        for s in (1, -1):
+            o.append(loft('endp', 'paint', [[(s * (.90 + t), y, a), (s * (.90 + t), y, b)][::1] + [(s * (.888 + t), y, b), (s * (.888 + t), y, a)] for y, a, b, t in ((-2.18, .74, .80, .0), (-2.34, .72, 1.03, .0), (-2.64, .755, 1.09, .0), (-2.74, .84, 1.07, .0))]))
+            for q in range(3): o.append(box('strake', 'black', (.010, .42, .17), (s * (.18 + q * .22), ty + .27, .255), (-.24, 0, 0), .002))
+            for q in range(6): y = 1.24 + q * .055; z, rx, ry = drop(S, s * .83, y); o.append(box('lou', 'gap', (.15, .034, .006), (s * .83, y, z), (ry, rx, 0), .001))
+        o.append(box('ramp', 'black', (1.36, .60, .012), (0, ty + .36, .235), (-.24, 0, 0), .003))
+        o.append(loft('snorkel', 'black', [[(x * w, y, z0 + b * h) for x, b in ((-1, -.3), (-.8, .8), (-.5, 1), (.5, 1), (.8, .8), (1, -.3))] for y, w, z0, h in ((-.14, .15, 1.085, .085), (-.34, .15, 1.09, .085), (-.80, .05, 1.06, .02))])); o.append(box('snin', 'gap', (.23, .01, .05), (0, -.136, 1.122), bev=.01))
 def details(key, S):
     st, o = S['st'], []; N = len(st); f, r = S['ax']; plain = S.get('plain'); w0 = S['wind'][0]; g0, g1 = S['side']; lift = S.get('lift', 0)
     # wheel wells and underbody
@@ -342,9 +439,15 @@ def details(key, S):
     # driver: helmet in the race cars, bare head in traffic
     ex, ey, ez = S['eye']; hz = min(ez, top - .02) - .045
     def ball(n, m, r, loc, sc):
-        bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=14, radius=r, matrix=Matrix.Translation(loc) @ Matrix.Diagonal((*sc, 1))); o.append(obj(n, bm, m))
+        bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=10 if LO else 20, v_segments=8 if LO else 14, radius=r, matrix=Matrix.Translation(loc) @ Matrix.Diagonal((*sc, 1))); o.append(obj(n, bm, m))
     ball('head', 'skin' if plain else 'helmet', .118 if plain else .128, (ex, ey - .06, hz), (.82, .98, 1.08) if plain else (.92, 1.05, 1)); o.append(box('torso', 'suit', (.40, .20, .46), (ex, ey - .10, hz - .40), (.18, 0, 0), .07))
-    ball('hair', 'interior', .122, (ex, ey - .075, hz + .022), (.86, .98, 1)) if plain else o.append(box('visor', 'black', (.20, .09, .070), (ex, ey + .045, hz + .010), (0, 0, 0), .022))
+    ball('hair', 'interior', .122, (ex, ey - .075, hz + .022), (.86, .98, 1))
+    if not plain:
+        for nm, mt, r2, keep in (('visor', 'black', .1305, lambda c: c.y > .045 and -.035 < c.z < .035), ('stripe', 'caliper', .1295, lambda c: abs(c.x) < .022 and c.z > .02)):
+            bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=20 if LO else 40, v_segments=14 if LO else 30, radius=r2); bmesh.ops.delete(bm, geom=[f for f in bm.faces if not keep(f.calc_center_median())], context='FACES'); bm.transform(Matrix.Translation((ex, ey - .06, hz)) @ Matrix.Diagonal((.92, 1.05, 1, 1))); o.append(obj(nm, bm, mt))
+        for s in (1, -1):  # belts and bolsters
+            q = box('belt', 'caliper', (.045, .012, .40), (ex + s * .09, ey + .012, hz - .36), (.18, 0, 0), .003); o.append(q)
+            for sx in () if LO else (.36, -.36): o.append(box('bolster', 'cloth', (.07, .16, .50), (sx + s * .21, sy - .06, min(fl + .60, top - .46)), (.22, 0, 0), .03))
     for s in (1, -1):
         a, b = Vector((ex + s * .19, ey - .06, hz - .24)), Vector((ex + s * .15, ey + .36, cz + .03)); d = b - a; q = box('armr', 'suit', (.085, d.length, .085), (0, 0, 0), bev=.03); q.data.transform(Matrix.Translation((a + b) / 2) @ d.to_track_quat('Y', 'Z').to_matrix().to_4x4()); o.append(q)
     t = bmesh.new(); bmesh.ops.create_cone; ob = lathe('wheelrim', 'black', [(.012 * math.cos(a), .17 + .012 * math.sin(a)) for a in [i / 8 * math.tau for i in range(9)]], 32, 'y'); ob.data.transform(Matrix.Translation((S['eye'][0], S['eye'][1] + .38, cz - .02)) @ Matrix.Rotation(.35, 4, 'X')); o.append(ob); t.free()
@@ -356,9 +459,9 @@ def details(key, S):
             if v.co.y > my: v.co.x += (s * (mx + .10) - v.co.x) * .38; v.co.z += (mz - v.co.z) * .42
             if v.co.z > mz: v.co.x += (s * (mx + .10) - v.co.x) * .10
         for e in mb.edges: e[cl] = .9 if all(v.co.y < my for v in e.verts) else .35
-        mb.to_mesh(ob.data); mb.free(); m = ob.modifiers.new('s', 'SUBSURF'); m.levels = 3; apply(ob)
+        mb.to_mesh(ob.data); mb.free(); m = ob.modifiers.new('s', 'SUBSURF'); m.levels = 1 if LO else 3; apply(ob)
         for p in ob.data.polygons: p.use_smooth = True
-        o.append(ob); o.append(box('mface', 'chrome', (.185, .008, .100), (s * (mx + .10), my - .0735, mz), (0, 0, s * -.12), .004)); o.append(box('arm', 'black', (.13, .035, .02), (s * (mx - .0), my, mz - .06), (0, s * -.3, 0), .006))
+        o.append(ob); o.append(box('mface', 'chrome', (.185, .008, .100), (s * (mx + .10), my - .0735, mz), (0, 0, s * -.12), .004)); o.append(box('arm', 'black', (.17, .075, .026), (s * (mx + .0), my + .005, mz - .066), (0, s * -.42, 0), .010))
         dz, dx = st[g0 + 3][2][4][1] + .012, st[g0 + 3][2][4][0]; o.append(box('handle', 'black' if not plain else 'chrome', (.014, .17, .022), (s * (dx - .012), st[g0 + 3][0] + .05, dz), bev=.005))
     wy, wzz = st[w0][0], st[w0][2]
     for x0 in (-.50, .06):
@@ -370,8 +473,8 @@ def details(key, S):
     # tail: plate, exhausts, fins; nose: splitter, grille bars
     ty = st[-1][0]; tr = st[-1][2]; o.append(box('plate', 'plate', (.42, .012, .11), (0, ty - .052, (tr[2][1] + tr[3][1]) / 2 + .035), bev=.003))
     if not plain:
-        for x in {'halcyon': (-.17, -.06, .06, .17), 'solenne': (-.56, -.45, .45, .56), 'ibex': (-.09, .09)}[key]:
-            o.append(lathe('tip', 'chrome', [(-.06, .040), (.06, .046), (.066, .043), (.06, .038), (-.08, .034), (-.08, .0001)], 24, 'y', (0, 0, 0))); o[-1].data.transform(Matrix.Translation((x, ty + .035, tr[1][1] + .085)) @ Matrix.Rotation(math.pi, 4, 'Z'))
+        for x in S.get('tips') or {'halcyon': (-.17, -.06, .06, .17), 'solenne': (-.56, -.45, .45, .56), 'ibex': (-.09, .09)}[key]:
+            o.append(lathe('tip', 'chrome', [(-.06, .040), (.06, .046), (.066, .043), (.06, .038), (-.08, .034), (-.08, .0001)], 24, 'y', (0, 0, 0))); o[-1].data.transform(Matrix.Translation((x, ty + .035, tr[1][1] + .085 + S.get('tipz', 0))) @ Matrix.Rotation(math.pi, 4, 'Z'))
         for x in (-.48, -.32, -.24 if key != 'halcyon' else -.25, .25, .32, .48): o.append(box('fin', 'black', (.012, .30, .10), (x, ty + .10, tr[0][1] - .015), (-.18, 0, 0), .003))
         o.append(box('split', 'black', (.9, .3, .012), (0, st[0][0] - .3, st[0][2][0][1] - .004), bev=0)); splitter(o, st)
         for s in (1, -1): o.append(box('skirt', 'black', (.07, f - r - 2 * ARCH - .02, .10), (s * .925, mid, fl + .055), bev=.016))
@@ -383,7 +486,8 @@ def details(key, S):
         for p, u in zip(rows, rows[1:]):
             for k in range(4): bm.faces.new((p[k], p[(k + 1) % 4], u[(k + 1) % 4], u[k]))
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces); o.append(obj('bar', bm, 'black' if not plain else 'chrome'))
-    if S['wing']:
+    extras(key, S, o)
+    if S['wing'] in (1, 2):
         big = S['wing'] == 1; wy, wz2 = ty + .16, tr[10][1] + (.20 if big else .10); prof = [(.13, .0), (.08, .018), (0, .024), (-.09, .014), (-.14, .004), (-.09, -.002), (0, -.004), (.08, -.008)]; bm = bmesh.new(); rows = []
         for i in range(25):
             x = -1 + i / 12; rows.append([bm.verts.new((x * (.86 if big else .74), wy + a * (1 - .25 * abs(x) ** 4) - .07 * x * x * -.5, wz2 + b - .05 * abs(x) ** 3 * (0 if big else 1))) for a, b in prof])
@@ -397,6 +501,61 @@ def details(key, S):
         for q in range(5): y = -.98 - q * .13; o.append(box('louv', 'black', (.70 - q * .03, .085, .008), (0, y, 1.085 - (q * .13) * .30 + .004), (.10, 0, 0), .002))
     return o
 
+def prism(name, m, rows, seg=5):  # rounded-rectangle sections stacked in z: (z, front y, back y, half width, corner radius)
+    def loop(z, y0, y1, w, r): return [(cx + r * math.cos(a), cy + r * math.sin(a), z) for cx, cy, a0 in ((w - r, y0 - r, 0), (-w + r, y0 - r, 1), (-w + r, y1 + r, 2), (w - r, y1 + r, 3)) for a in [(a0 + i / (seg - 1)) * math.pi / 2 for i in range(seg)]]
+    return loft(name, m, [loop(*r) for r in rows], 30)
+def screen(rows, z0, z1, keep):  # glass that follows the front of a prism
+    zs = [r[0] for r in rows]; at = lambda z: [z] + [float(np.interp(z, zs, [r[i] for r in rows])) for i in range(1, 5)]; q = prism('scr', 'glass', [[z, y0 + .010, y1, w + .010, r] for z, y0, y1, w, r in (at(z0 + (z1 - z0) * i / 6) for i in range(7))], 7); bm = bmesh.new(); bm.from_mesh(q.data); bm.normal_update(); bmesh.ops.delete(bm, geom=[f for f in bm.faces if not (f.normal.y > keep and abs(f.normal.z) < .7)], context='FACES'); bm.to_mesh(q.data); bm.free(); return q
+def big(kind):  # lorry and coach: wheels are part of the body
+    global LO; LO = True; o = []; q = lambda n, m, s, l, r=(0, 0, 0), b=.006: o.append(box(n, m, s, l, r, b)); both = (1, -1)
+    def wh(y, x):
+        for s in both:
+            w = join(wheel(.26, 8, 1, True), 'w')
+            for i, mm in enumerate(w.data.materials):
+                if mm.name in ('spokes', 'caliper', 'barrel'): w.data.materials[i] = mat('rim' if mm.name != 'caliper' else 'gap')
+            w.data.transform(Matrix.Translation((s * x, y, R * 1.42)) @ Matrix.Rotation(0 if s > 0 else math.pi, 4, 'Z') @ Matrix.Diagonal((1.15, 1.42, 1.42, 1))); o.append(w)
+            if kind == 'bus' or y > 3:  # dark arch laid on the skin, wheel standing just proud of it
+                sk = 1.222 if kind == 'bus' else 1.192
+                for n, m, pr in (('arch', 'gap', [(-.02, .0001), (-.02, .60), (.010, .60), (.010, .0001)]), ('archl', 'black', [(-.02, .595), (.020, .595), (.020, .635), (-.02, .635)])):
+                    a = lathe(n, m, [(s * u, r) for u, r in pr], 32, loc=(s * sk, y, R * 1.42)); [setattr(v.co, 'z', max(v.co.z, .28)) for v in a.data.vertices]; o.append(a)
+    def face(y, x, z, w, h):  # headlamp: dark housing, two projectors, light strip
+        for s in both: q('hs', 'black', (w, .05, h), (s * x, y, z), b=.015); q('drl', 'drl', (w * .86, .02, .022), (s * x, y + .022, z + h * .32), b=.004); [o.append(lathe('pr', 'chrome', [(0, .0001), (.012, .03), (0, .052), (-.02, .056)], 16, 'y', (0, 0, 0))) or o[-1].data.transform(Matrix.Translation((s * (x + d), y + .024, z - h * .10))) for d in (-w * .22, w * .22)]
+    if kind == 'truck':
+        L, W = 8.6, 2.42; cab = [(.62, 4.22, 2.42, 1.17, .16), (1.20, 4.27, 2.40, 1.19, .18), (1.62, 4.24, 2.40, 1.19, .18), (2.42, 4.04, 2.42, 1.15, .20), (2.72, 3.86, 2.44, 1.10, .24), (2.80, 3.70, 2.52, 1.00, .26)]
+        o += [prism('cab', 'paint', cab), screen(cab, 1.66, 2.46, .45), prism('bump', 'black', [(.34, 4.24, 3.98, 1.17, .14), (.40, 4.30, 3.98, 1.20, .16), (.74, 4.32, 3.98, 1.20, .16), (.78, 4.28, 3.98, 1.18, .16)]), prism('fair', 'paint', [(2.74, 3.55, 2.46, .98, .22), (3.05, 3.12, 2.46, 1.06, .20), (3.34, 2.74, 2.46, 1.10, .16)])]
+        for s in both:
+            q('win', 'glass', (.02, .95, .66), (s * 1.166, 3.42, 2.02), (0, s * -.045, 0), .008); q('winf', 'black', (.02, 1.03, .74), (s * 1.160, 3.42, 2.02), (0, s * -.045, 0), .008); q('hand', 'black', (.03, .16, .03), (s * 1.19, 3.02, 1.52)); q('dl', 'gap', (.006, .012, 1.15), (s * 1.192, 2.88, 1.42), b=0); q('dl', 'gap', (.006, .012, 1.0), (s * 1.192, 3.98, 1.40), b=0)
+            for z in (.55, .86): q('step', 'disc', (.10, .52, .03), (s * 1.15, 3.96 if z < .6 else 3.92, z))
+            q('mirr', 'black', (.10, .13, .52), (s * 1.42, 4.02, 2.05), (0, 0, s * .15), .035); q('mirf', 'chrome', (.075, .01, .46), (s * 1.42, 3.952, 2.05), (0, 0, s * .15), .003); [q('ma', 'black', (.26, .03, .03), (s * 1.28, 4.0, z)) for z in (1.86, 2.26)]
+            o.append(lathe('tank', 'chrome', [(-.55, .0001), (-.55, .27), (-.53, .29), (.53, .29), (.55, .27), (.55, .0001)], 24, 'y', (0, 0, 0))); o[-1].data.transform(Matrix.Translation((s * .84, .95, .72))); q('skirt', 'black', (.03, 2.3, .55), (s * 1.17, -.75, .76), b=.01); q('mark', 'amber', (.012, .10, .04), (s * 1.215, 1.7, 1.12)); q('mark', 'amber', (.012, .10, .04), (s * 1.215, -1.2, 1.12)); q('guard', 'black', (.42, 1.25, .03), (s * .98, 3.32 - .0, 1.03 if 0 else 1.0), b=.01)
+        q('gr', 'black', (1.50, .03, .60), (0, 4.262, 1.24), b=.02); [q('grb', 'disc', (1.44, .03, .022), (0, 4.278, 1.00 + i * .095), (.4, 0, 0), .003) for i in range(6)]; o.append(text('ORRIN', 'chrome', .15, (0, 4.268, 1.60), (math.pi / 2, 0, math.pi))); face(4.30, .92, .60, .40, .20); q('np', 'plate', (.46, .012, .11), (0, 4.325, .48), b=.003); q('visor', 'black', (1.9, .22, .03), (0, 4.10, 2.55), (.35, 0, 0), .01)
+        q('box', 'white', (2.40, 6.35, 2.38), (0, -1.08, 2.26), b=.035); q('chas', 'gap', (.9, 7.6, .22), (0, -.2, .86), b=.0); q('chas2', 'gap', (2.2, 6.2, .06), (0, -1.08, 1.05), b=0)
+        for s in both:
+            q('band', 'paint', (.012, 6.30, .42), (s * 1.202, -1.08, 1.60), b=0); o.append(text('SALTWIND FREIGHT', 'paint', .46, (s * 1.203, -1.05, 2.55), (math.pi / 2, 0, s * math.pi / 2)))
+            for i in range(12): q('rib', 'white', (.012, .035, 2.30), (s * 1.202, 1.9 - i * .545, 2.26), b=0) if i in (0, 11) else None
+            for z in (1.09, 3.42): q('rail', 'disc', (.03, 6.36, .06), (s * 1.195, -1.08, z), b=.006)
+            q('tl', 'black', (.46, .05, .16), (s * .94, -4.27, .86), b=.01); q('tail', 'tail', (.40, .02, .10), (s * .94, -4.30, .86), b=.004); q('pole', 'chrome', (.03, .03, 2.2), (s * .34, -4.28, 2.26)); q('hinge', 'disc', (.02, .03, 2.3), (s * 1.18, -4.26, 2.26)); q('tl2', 'tail', (.12, .015, .035), (s * 1.0, -4.262, 3.34), b=.002)
+            for i in range(4): q('chev', 'amber' if i % 2 == 0 else 'white', (.26, .012, .10), (s * (.13 + i * .27), -4.265, 1.16), b=0)
+        q('split', 'gap', (.014, .01, 2.32), (0, -4.258, 2.26), b=0); q('under', 'disc', (2.1, .10, .14), (0, -4.18, .52), b=.02); q('np2', 'plate', (.42, .012, .11), (0, -4.30, .86), b=.003); q('dash', 'interior', (2.0, .5, .3), (0, 3.7, 1.55), b=.04); q('bk', 'interior', (2.0, .1, 1.2), (0, 2.6, 1.9), b=0)
+        for s in both: q('flap', 'gap', (.5, .02, .42), (s * .93, -3.92, .52), b=0)
+        for y in (3.32, 1.95, -2.05, -3.20): wh(y, 1.11 if y > 3 else 1.0)
+        ex = (-.55, 3.35, 2.02)
+    else:
+        L, W = 9.8, 2.46; bd = [(.34, 4.76, -4.80, 1.17, .20), (.44, 4.84, -4.84, 1.21, .22), (1.15, 4.86, -4.86, 1.225, .22), (2.55, 4.72, -4.82, 1.205, .24), (2.88, 4.58, -4.74, 1.15, .30), (3.00, 4.38, -4.60, 1.02, .34)]
+        o += [prism('bus', 'paint', bd), screen(bd, 1.06, 2.44, .40), prism('low', 'black', [(.26, 4.7, -4.7, 1.15, .2), (.40, 4.80, -4.80, 1.215, .22), (.44, 4.80, -4.80, 1.218, .22)])]
+        for s in both:
+            q('band', 'black', (.012, 8.55, 1.02), (s * 1.213, -.30, 1.88), (0, s * -.014, 0), 0); q('win', 'glass', (.014, 8.40, .92), (s * 1.218, -.30, 1.88), (0, s * -.014, 0), 0); [q('pil', 'gap', (.018, .035, .92), (s * 1.219, 3.4 - i * 1.22, 1.88), (0, s * -.014, 0), 0) for i in range(7)]
+            q('stripe', 'white', (.010, 9.2, .10), (s * 1.224, -.05, 1.02), b=0); q('stripe', 'white', (.010, 9.2, .035), (s * 1.224, -.05, .90), b=0); [q('hatch', 'gap', (.004, .012, .42), (s * 1.222, y, .66), b=0) for y in (1.9, .9, -.1, -1.1, -3.5, -4.2)]
+            q('tl', 'black', (.17, .03, .80), (s * .99, -4.855, 1.40), b=.02); q('tail', 'tail', (.11, .02, .26), (s * .99, -4.872, 1.60), b=.006); q('amb', 'amber', (.11, .02, .12), (s * .99, -4.872, 1.36), b=.006); q('mirr', 'black', (.17, .10, .34), (s * 1.36, 4.90, 2.18), (0, 0, s * .1), .04); q('ma', 'black', (.05, .30, .05), (s * 1.24, 4.80, 2.42), (0, 0, s * -.5), .015); [q('mk', 'amber', (.012, .09, .035), (s * 1.226, y, .80), b=.002) for y in (3.9, .4, -3.9)]
+        for y in (3.98,): q('door', 'black', (.02, .98, 1.95), (1.214, y, 1.42), (0, -.010, 0), .01); [q('doorg', 'glass', (.02, .42, 1.78), (1.222, y + d, 1.45), (0, -.010, 0), .006) for d in (-.24, .24)]
+        q('sign', 'black', (1.7, .05, .26), (0, 4.70, 2.60), (.12, 0, 0), .02); o.append(text('14  LANTERN PT', 'amber', .17, (0, 4.735, 2.60), (math.pi / 2, 0, math.pi))); q('rg', 'glass', (1.7, .03, .70), (0, -4.838, 2.10), (-.03, 0, 0), .02); q('rgf', 'black', (1.8, .03, .80), (0, -4.832, 2.10), (-.03, 0, 0), .02); q('eng', 'black', (1.5, .02, .50), (0, -4.858, .84), b=.01); [q('engs', 'gap', (1.4, .03, .02), (0, -4.862, .66 + i * .06), b=0) for i in range(7)]; q('np2', 'plate', (.42, .012, .11), (0, -4.875, 1.28), b=.003); q('np', 'plate', (.46, .012, .11), (0, 4.85, .46), b=.003)
+        face(4.845, .84, .74, .46, .22); q('ac', 'white', (1.5, 2.2, .20), (0, -1.6, 3.06), b=.06); q('ac2', 'white', (1.2, 1.1, .14), (0, 2.0, 3.04), b=.05); q('fl', 'interior', (2.2, 9.2, .05), (0, 0, .95), b=0); q('ceil', 'white', (2.1, 9.0, .03), (0, 0, 2.55), b=0)
+        for y in [2.6 - i * .85 for i in range(8)]:
+            for s in both: q('seat', 'cloth', (.86, .12, .75), (s * .62, y, 1.40), (.12, 0, 0), .04)
+        wh(2.75, 1.142); wh(-2.75, 1.142); ex = (-.62, 3.95, 1.95)
+    for n, m, r, d in (('head', 'skin', .12, 0), ('hair', 'interior', .124, .03)): bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=r, matrix=Matrix.Translation((ex[0], ex[1] - d, ex[2] + d))); o.append(obj(n, bm, m))
+    q('torso', 'suit', (.46, .24, .60), (ex[0], ex[1] - .06, ex[2] - .44), b=.08)
+    b = join(o, 'body'); b['W'] = W; b['axles'] = []; b['tw'] = []; b['eye'] = [0, 0, 0]; b['tipz'] = .3; return b
 def join(objs, name):
     bpy.ops.object.select_all(action='DESELECT')
     for x in objs: x.select_set(True)
@@ -405,9 +564,10 @@ def join(objs, name):
     bpy.context.view_layer.objects.active.name = name; return bpy.context.view_layer.objects.active
 
 def build(key, level):
-    MATS['spokes'] = ({'halcyon': (.13, .095, .06), 'ibex': (.03, .03, .033)}.get(key, (.42, .43, .45)), 1, .26, 0); S = CARS[key]; parts = shell(key, S, level); body = join([x for l in parts.values() for x in l] + details(key, S), 'body'); wh = []
+    global LO; LO = level < 3
+    MATS['spokes'] = ({'halcyon': (.13, .095, .06), 'ibex': (.03, .03, .033), 'corvid': (.62, .62, .60), 'aurelian': (.05, .05, .055)}.get(key, (.42, .43, .45)), 1, .26, 0); S = CARS[key]; parts = shell(key, S, level); bb = bmesh.new(); bb.from_mesh(parts['body'][0].data); S['skin'] = BVHTree.FromBMesh(bb); bb.free(); body = join([x for l in parts.values() for x in l] + details(key, S), 'body'); wh = []
     for n, wd in zip(('wheelF', 'wheelR'), S['tyre']): wh.append(join(wheel(wd, S['spokes'], S.get('plain'), level < 3), n))
-    f, r = S['ax']; e = S['eye']; body['axles'] = [-f, -r]; body['tw'] = [S['tw'] + .02 - (w - .24) / 2 for w in S['tyre']]; body['eye'] = [e[0], e[2], -e[1]]
+    f, r = S['ax']; e = S['eye']; body['W'] = 2 * max(q[2][2][0] for q in S['st']); body['tipz'] = S['st'][-1][2][1][1] + .085 + S.get('tipz', 0); body['axles'] = [-f, -r]; body['tw'] = [S['tw'] + .02 - (w - .24) / 2 for w in S['tyre']]; body['eye'] = [e[0], e[2], -e[1]]
     return S, body, wh
 def ao(o, n=32, dist=.45):  # ambient occlusion into vertex colour, baked by Cycles
     sc = bpy.context.scene; me = o.data; at = me.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT'); me.color_attributes.active_color = at
@@ -417,7 +577,7 @@ def ao(o, n=32, dist=.45):  # ambient occlusion into vertex colour, baked by Cyc
     bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
     for x in hid: x.hide_render = False
     bpy.data.objects.remove(g); c = np.empty(len(me.vertices) * 4, np.float32); at.data.foreach_get('color', c); c = c.reshape(-1, 4); c[:, :3] = np.clip(c[:, :3] ** 1.25, .06, 1); c[:, 3] = 1
-    skip = {i for i, m in enumerate(me.materials) if m.name in ('lens', 'tlens', 'glass', 'drl', 'tail')}
+    skip = {i for i, m in enumerate(me.materials) if m.name in ('lens', 'tlens', 'glass', 'drl', 'tail') or m.name == 'white' and o.get('W', 0) > 2.3}  # a lorry's side is one quad: baked corners would shade all of it
     for p in me.polygons:
         if p.material_index in skip: c[list(p.vertices)] = 1
     at.data.foreach_set('color', c.ravel())
@@ -484,12 +644,15 @@ MATS['leather'] = ((.045, .040, .038), 0, .62, 0)
 if 'cockpit' in WANT or not WANT:
     reset(); c = cockpit(); [ao(x, 32, .22) for x in c]; bpy.ops.object.select_all(action='DESELECT'); [x.select_set(True) for x in c]; print('COCKPIT', *(len(x.data.polygons) for x in c))
     bpy.ops.export_scene.gltf(filepath=f'{OUT}/cockpit.glb', export_format='GLB', use_selection=True, export_yup=True, export_texcoords=False, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False)
-for key in [k for k in WANT if k != 'cockpit'] if WANT else CARS:
+for key in [k for k in ('truck', 'bus') if k in WANT or not WANT]:
+    reset(); b = big(key); print('CAR', key, sum(len(p.vertices) - 2 for p in b.data.polygons)); ao(b, 40, .6); bpy.ops.object.select_all(action='DESELECT'); b.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=f'{OUT}/{key}_lo.glb', export_format='GLB', use_selection=True, export_yup=True, export_texcoords=False, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False, export_extras=True)
+for key in [k for k in WANT if k in CARS] if WANT else CARS:
     for tag, level in ((('', 3),) if PREV else (('', 4), ('_lo', 2))):
         if tag == '' and CARS[key].get('plain') and not PREV: continue
         reset(); S, body, wh = build(key, level)
         tri = lambda o: sum(len(p.vertices) - 2 for p in o.data.polygons); print('CAR', key + tag, 'body', tri(body), 'wheel', tri(wh[0]))
         if PREV: preview(key, S, body, wh); continue
-        ao(body, 26 if level > 3 else 40); [ao(w, 24, .15) for w in wh]
+        ao(body, 64 if level > 3 else 32); [ao(w, 24, .15) for w in wh]
         bpy.ops.object.select_all(action='DESELECT'); [x.select_set(True) for x in (body, *wh)]
         bpy.ops.export_scene.gltf(filepath=f'{OUT}/{key}{tag}.glb', export_format='GLB', use_selection=True, export_yup=True, export_texcoords=False, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False, export_extras=True)

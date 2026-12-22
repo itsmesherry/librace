@@ -126,6 +126,7 @@ export function stepCar(c, inp, p, dt) {
   c.phi -= k * ds; c.psi -= k * ds;
   c.phi = clamp(c.phi, -1.35, 1.35); c.psi = clamp(c.psi, -1.6, 1.6);
   const lim = WALL - .95; c.scrape = false;
+  { const sd = Math.sign(c.d), away = -c.steer * sd; if (!wrecked && away > 0 && c.v > 5 && Math.abs(c.d) > lim - .15 && c.phi * sd > -away * .1) { c.phi = -sd * away * .1; if (c.psi * sd > c.phi * sd) c.psi = c.phi; } } // the rail pushes back even when a crest has the tyres off the ground
   if (Math.abs(c.d) > lim) {
     const sd = Math.sign(c.d), hit = c.v * Math.sin(c.phi) * sd; c.d = sd * lim;
     if (hit > 0) {
@@ -202,10 +203,17 @@ export const CARS = [
   { id: 'halcyon', name: 'HALCYON V10', tag: 'Mid-engine wedge. Fastest flat out.', accel: 9.4, vmax: 93, grip: 18.6, brake: 17, gears: G(23, 36, 50, 65, 80, 97), color: 0xd81e12, hp: 590, voice: 5 },
   { id: 'solenne', name: 'SOLENNE GT', tag: 'Front-engine grand tourer. Huge torque, wide slides.', accel: 10.4, vmax: 88, grip: 17.4, brake: 16, gears: G(24, 38, 53, 69, 93), color: 0x0f3f8f, hp: 540, voice: 4 },
   { id: 'ibex', name: 'IBEX SIX', tag: 'Short, light and planted. Owns the mountains.', accel: 9.0, vmax: 84, grip: 20.4, brake: 18.5, gears: G(20, 32, 45, 58, 72, 88), color: 0xf2b705, hp: 410, voice: 3 },
+  { id: 'corvid', name: 'CORVID R', tag: 'Boxy little rally coupe. Slowest here, and the easiest to love.', accel: 8.4, vmax: 78, grip: 19.2, brake: 17.5, gears: G(19, 30, 42, 54, 67, 82), color: 0xe4e6e8, hp: 300, voice: 2 },
+  { id: 'aurelian', name: 'AURELIAN LM', tag: 'Long-tail hypercar. Everything, all at once.', accel: 11.2, vmax: 98, grip: 20.8, brake: 19, gears: G(26, 40, 55, 71, 87, 103), color: 0x0c5b3c, hp: 820, voice: 6 },
 ];
 export const COP = { id: 'cop', accel: 11.5, vmax: 94, grip: 19, brake: 17, gears: G(24, 38, 54, 72, 98), color: 0x101318, voice: 4 };
 export const STAGES = [
   { id: 'coast', name: 'SALTWIND COAST', tag: 'Cliffside highway at golden hour', seed: 41, length: 8600, R: [165, 460], straight: [50, 280], base: 42, climb: 26, hills: [13, 4.5] },
   { id: 'pass', name: 'KESTREL PASS', tag: 'Alpine switchbacks, tunnels and snow', seed: 77, length: 7600, R: [105, 320], straight: [30, 190], base: 60, climb: 170, hills: [12, 5] },
   { id: 'city', name: 'NEON BASIN', tag: 'Rain-slick expressway after midnight', seed: 230, length: 8800, R: [230, 640], straight: [80, 380], base: 20, climb: 0, hills: [8, 4] },
+  { id: 'mesa', name: 'REDSTONE MESA', tag: 'Desert straights between red rock walls', seed: 118, length: 9400, R: [240, 700], straight: [140, 520], base: 60, climb: 40, hills: [11, 5] },
+  { id: 'coast', name: 'LANTERN POINT', tag: 'The tight old cliff road past the lighthouse', seed: 612, length: 7000, R: [120, 330], straight: [30, 200], base: 38, climb: 34, hills: [12, 5] },
+  { id: 'pass', name: 'GLASSWATER DESCENT', tag: 'Fast valley sweepers under the glacier', seed: 905, length: 8400, R: [190, 520], straight: [60, 320], base: 60, climb: 120, hills: [13, 5] },
+  { id: 'city', name: 'HARBOR LOOP', tag: 'Tight ramps and dockside lights', seed: 377, length: 7200, R: [150, 420], straight: [50, 260], base: 20, climb: 0, hills: [9, 5] },
+  { id: 'mesa', name: 'SUNFALL CANYON', tag: 'Blind crests through a narrow gorge', seed: 541, length: 7400, R: [140, 380], straight: [40, 240], base: 60, climb: 70, hills: [15, 6] },
 ];

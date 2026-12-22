@@ -29,13 +29,18 @@ export function reflect(R, scene, car) {
   LIVE.on.value = 1; [R.shadowMap.autoUpdate, car.g.visible] = was.slice(1); R.setRenderTarget(was[0]); R.toneMapping = tm;
 }
 export const resetReflect = () => { LIVE.on.value = 0; };
+// Paint finishes: [flake, colour-shift, reflection blur], then how the clear coat and base behave. 'gloss' is the default.
+const FINISH = { gloss: [.06, 0, 0, { metalness: .42, roughness: .36, clearcoat: 1, clearcoatRoughness: .07 }], metallic: [.17, 0, 0, { metalness: .72, roughness: .34, clearcoat: 1, clearcoatRoughness: .05 }], matte: [0, 0, 4.5, { metalness: .25, roughness: .62, clearcoat: .22, clearcoatRoughness: .55 }], pearl: [.10, 1, 0, { metalness: .5, roughness: .3, clearcoat: 1, clearcoatRoughness: .04 }] };
 const pbr = (m, own, live) => { m.vertexColors = true; m.customProgramCacheKey = () => 'rm' + own + !!live; m.onBeforeCompile = s => {
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 rm; varying vec3 vRm, vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRm = rm; vO = position;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRm, vO;').replace('#include <aomap_fragment>', 'reflectedLight.indirectSpecular *= vRm.z;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= vRm.z;\n#endif');
   if (live) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
     { vec3 q = fract(sin(floor(vO * 700.) * mat3(127.1, 311.7, 74.7, 269.5, 183.3, 246.1, 113.5, 271.9, 124.6)) * 43758.5); // metal flake: every speck tilts its own way, fading before it could shimmer
-      float D = length(vViewPosition), nv = saturate(dot(normal, normalize(vViewPosition))); normal = normalize(normal + (q - .5) * .06 * smoothstep(7., 1.5, D)); diffuseColor.rgb *= mix(.42, 1.12, nv); }`);
-  if (live) { s.uniforms.liveT = LIVE.t; s.uniforms.liveOn = LIVE.on; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform samplerCube liveT; uniform float liveOn;').replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n{ vec3 q = inverseTransformDirection(reflect(-geometryViewDir, geometryClearcoatNormal), viewMatrix); clearcoatRadiance = mix(clearcoatRadiance, min(textureCube(liveT, q).rgb, vec3(12.)), liveOn); }'); }
+      float D = length(vViewPosition), nv = saturate(dot(normal, normalize(vViewPosition))); normal = normalize(normal + (q - .5) * fin.x * smoothstep(7., 1.5, D)); diffuseColor.rgb *= mix(.42, 1.12, nv); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.gbr * 1.15 + .03, fin.y * pow(1. - nv, 1.6) * .75);
+      float low = smoothstep(.75, .1, vO.y), grime = wear.y * low + wear.x * .35 * low; vec3 e = vO * vec3(11., 19., 3.2); float n1 = vn(e), n2 = vn(e * vec3(4., 9., 3.) + 7.), ends = .45 + .55 * smoothstep(.9, 2.1, abs(vO.z)) + .3 * smoothstep(.8, .95, abs(vO.x));
+      worn = smoothstep(1. - wear.x * .52 * ends, 1.05 - wear.x * .42 * ends, n1 * .55 + n2 * .5) * step(.001, wear.x); float bare = worn * smoothstep(.45, .7, n2);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.035), worn * .7); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.26), bare * .6); float mud = clamp(grime * (.5 + n1), 0., .85); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.17, .13, .09), mud); worn = max(worn, mud); }`).replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= 1. - worn * .9; material.roughness = mix(material.roughness, .7, worn);');
+  if (live) { s.uniforms.liveT = LIVE.t; s.uniforms.liveOn = LIVE.on; s.uniforms.fin = live.fin; s.uniforms.wear = live.wear; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform samplerCube liveT; uniform float liveOn; uniform vec3 fin; uniform vec2 wear; float worn = 0.;\nfloat h3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5); }\nfloat vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec2 o = vec2(0., 1.); return mix(mix(mix(h3(i), h3(i + o.yxx), f.x), mix(h3(i + o.xyx), h3(i + o.yyx), f.x), f.y), mix(mix(h3(i + o.xxy), h3(i + o.yxy), f.x), mix(h3(i + o.xyy), h3(i + o.yyy), f.x), f.y), f.z); }').replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n{ vec3 q = inverseTransformDirection(reflect(-geometryViewDir, geometryClearcoatNormal), viewMatrix); clearcoatRadiance = mix(clearcoatRadiance, min(textureCube(liveT, q, fin.z).rgb, vec3(12.)), liveOn); }'); }
   if (own) s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRm.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vRm.y;');
 }; return m; };
 const trimMat = pbr(std(0xffffff), true), lensMat = std(0x0a0c10, .03, 0, { transparent: true, opacity: .22, envMapIntensity: 2, depthWrite: false });
@@ -52,43 +57,40 @@ function split(node) { // -> { paint, glass, ..., trim }
 }
 // Above about 30 mph the spokes smear into a see-through disc, as they do on film.
 const blurG = new THREE.RingGeometry(.045, .27, 40, 1).rotateY(Math.PI / 2), blurMat = std(0x85888d, .35, .8, { transparent: true, opacity: .5, depthWrite: false });
-const plateMat = Object.fromEntries([['halcyon', 'HLC 010'], ['solenne', 'SOL 8GT'], ['ibex', 'IBX 006']].map(([k, txt]) => { const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#e8e6dc'; x.fillRect(0, 0, 512, 128); x.fillStyle = '#c8501e'; x.fillRect(0, 0, 44, 128); x.fillStyle = '#16181c'; x.font = '800 104px "DIN Condensed", "Avenir Next Condensed", Helvetica'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, 278, 70, 430); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return [k, std(0xffffff, .5, 0, { map: t })]; }));
-const TIPS = { halcyon: [-.17, -.06, .06, .17], solenne: [-.56, -.45, .45, .56], ibex: [-.09, .09] };
-const loader = new GLTFLoader(), files = ['halcyon', 'solenne', 'ibex', 'halcyon_lo', 'solenne_lo', 'ibex_lo', 'sedan_lo', 'hatch_lo'], SH = {};
+const plateMat = Object.fromEntries([['halcyon', 'HLC 010'], ['solenne', 'SOL 8GT'], ['ibex', 'IBX 006'], ['corvid', 'CRV 04R'], ['aurelian', 'ARL 001']].map(([k, txt]) => { const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#e8e6dc'; x.fillRect(0, 0, 512, 128); x.fillStyle = '#c8501e'; x.fillRect(0, 0, 44, 128); x.fillStyle = '#16181c'; x.font = '800 104px "DIN Condensed", "Avenir Next Condensed", Helvetica'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, 278, 70, 430); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return [k, std(0xffffff, .5, 0, { map: t })]; }));
+const TIPS = { halcyon: [-.17, -.06, .06, .17], solenne: [-.56, -.45, .45, .56], ibex: [-.09, .09], corvid: [.50, .60], aurelian: [-.07, .07] };
+const loader = new GLTFLoader(), SPORT = ['halcyon', 'solenne', 'ibex', 'corvid', 'aurelian'], files = [...SPORT, ...[...SPORT, 'sedan', 'hatch', 'van', 'bus', 'truck'].map(k => k + '_lo')], SH = {};
 await Promise.all(files.map(async f => {
   const { scene } = await loader.loadAsync(new URL(`../models/${f}.glb`, import.meta.url).href), n = k => scene.getObjectByName(k), body = n('body'), u = body.userData, parts = split(body); parts.paint.computeBoundingBox(); const b = parts.paint.boundingBox;
-  SH[f] = { parts, wheel: [split(n('wheelF')), split(n('wheelR'))], axles: u.axles, tw: u.tw, eye: u.eye, L: b.max.z - b.min.z, tail: b.max.z };
+  SH[f] = { parts, wheel: n('wheelF') && [split(n('wheelF')), split(n('wheelR'))], axles: u.axles, tw: u.tw, eye: u.eye, W: u.W, tipY: u.tipz, L: b.max.z - b.min.z, tail: b.max.z };
 }));
 const CAB = await loader.loadAsync(new URL('../models/cockpit.glb', import.meta.url).href).then(({ scene }) => { const all = n => { const p = split(scene.getObjectByName(n)); return p.caliper ? mergeGeometries([p.trim, p.caliper]) : p.trim; }; return { trim: all('body'), wheel: all('wheelF') }; });
 const bakeWheels = (S, W, sc = 1) => S.axles.flatMap((z, i) => [-1, 1].map(s => mergeGeometries([W[i].trim, W[i].spokes]).clone().scale(sc, sc, sc).rotateY(s < 0 ? Math.PI : 0).translate(s * S.tw[i], RAD * sc, z)));
-for (const k of ['sedan_lo', 'hatch_lo']) { const S = SH[k]; delete S.parts.lens; delete S.parts.tlens; S.parts.trim = mergeGeometries([S.parts.trim, ...bakeWheels(S, S.wheel)]); } // traffic wheels are part of the body: nobody sees them turn
-for (const k of ['halcyon_lo', 'solenne_lo', 'ibex_lo']) { delete SH[k].parts.lens; delete SH[k].parts.tlens; }
+for (const k of ['sedan_lo', 'hatch_lo', 'van_lo']) { const S = SH[k]; delete S.parts.lens; delete S.parts.tlens; S.parts.trim = mergeGeometries([S.parts.trim, ...bakeWheels(S, S.wheel)]); } // traffic wheels are part of the body: nobody sees them turn
+for (const k of SPORT) { delete SH[k + '_lo'].parts.lens; delete SH[k + '_lo'].parts.tlens; }
 { // patrol car: the sedan in black and white with a light bar
   const S = SH.sedan_lo, p = S.parts.paint.clone(), q = p.attributes.position, c = p.attributes.color = p.attributes.color.clone();
   for (let i = 0; i < q.count; i++) if (!(Math.abs(q.getX(i)) > .72 && q.getY(i) < .97 && q.getZ(i) > -.86 && q.getZ(i) < .9)) for (const f of ['setX', 'setY', 'setZ']) c[f](i, .012);
   const plain = g => { g = g.toNonIndexed(); g.deleteAttribute('uv'); return g; };
   SH.cop = { ...S, parts: { ...S.parts, paint: p, trim: mergeGeometries([S.parts.trim.toNonIndexed(), flat(box(1.12, .03, .22, 0, 1.475, .36), 0x0b0b0d)]), red: plain(box(.52, .09, .2, -.28, 1.53, .36)), blue: plain(box(.52, .09, .2, .28, 1.53, .36)) } };
 }
-{ // lorry: still boxes, seen for a second at a time
-  const S = { axles: [-2.8, 2.3], tw: [.98, .98], L: 7.8 }, W = SH.sedan_lo.wheel;
-  SH.truck = { ...S, parts: { paint: flat(geo([box(2.2, 1.5, 1.7, 0, 1.35, -2.9), box(2.25, .5, .3, 0, .6, -3.75)]), 0xffffff), glass: geo([box(2.0, .62, .1, 0, 1.72, -3.76), box(2.22, .5, .8, 0, 1.75, -3.1)]), drl: geo(both(s => box(.3, .18, .1, s * .8, .75, -3.9))), tail: geo(both(s => box(.3, .14, .08, s * .95, .7, 3.84))),
-    trim: mergeGeometries([flat(box(2.35, 2.5, 5.4, 0, 2.05, 1.1), 0xe9ebee, .45), flat(geo([box(1.6, .4, 7.2, 0, .6, 0), box(2.3, .15, .1, 0, .5, 3.8)]), 0x0b0b0d, .8), ...bakeWheels(S, W, 1.35).map(g => g.toNonIndexed())]) } };
-}
 const flameM = new THREE.MeshBasicMaterial({ color: new THREE.Color(.8, 2.2, 7), transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false });
 const tailBase = std(0x5a0505, .3, 0, { emissive: 0xff1408, emissiveIntensity: .5 }), tlensMat = std(0x7a0808, .05, 0, { transparent: true, opacity: .45, depthWrite: false });
 const shell = (type, light) => SH[light ? type + '_lo' : type] || SH[type];
 export const SHELL_LEN = t => shell(t, true).L;
-export function makeCar(type, color, traffic) {
+export function makeCar(type, color, traffic, finish = 'gloss') {
+  const F = FINISH[finish] || FINISH.gloss, live = !traffic && type !== 'cop' && { fin: { value: new THREE.Vector3(...F) }, wear: { value: new THREE.Vector2() } };
   const S = shell(type, traffic || type === 'cop'), rolling = !!TIPS[type], g = new THREE.Group(), body = new THREE.Group(), wheels = []; g.add(body); g.rotation.order = 'YXZ';
   if (type === 'cop') color = 0xffffff;
-  const paint = pbr(traffic || type === 'cop' ? std(color, .3, .35) : new THREE.MeshPhysicalMaterial({ color, roughness: .36, metalness: .42, clearcoat: 1, clearcoatRoughness: .07 }), false, !traffic && type !== 'cop'), tail = tailBase.clone();
+  const paint = pbr(live ? new THREE.MeshPhysicalMaterial({ color, ...F[3] }) : std(color, finish === 'matte' ? .62 : .3, finish === 'metallic' ? .6 : .35), false, live), tail = tailBase.clone();
   const mats = { ...M, drl: M.lamp, lens: lensMat, tlens: tlensMat, trim: trimMat, paint, tail, red: std(0x500000, .3, 0, { emissive: 0xff0010, emissiveIntensity: 0 }), blue: std(0x000050, .3, 0, { emissive: 0x0030ff, emissiveIntensity: 0 }) };
   for (const k in S.parts) { const m = new THREE.Mesh(S.parts[k], mats[k]); m.castShadow = k === 'paint' || k === 'trim' || k === 'glass'; m.receiveShadow = k === 'paint' || k === 'trim'; body.add(m); }
   if (rolling) S.axles.forEach((z, i) => { for (const s of [-1, 1]) { const hub = new THREE.Group(), spin = new THREE.Group(), flip = o => { o.rotation.y = s < 0 ? Math.PI : 0; return o; }; hub.position.set(s * S.tw[i], RAD, z); const me = flip(new THREE.Mesh(S.wheel[i].trim, trimMat)); me.castShadow = true; spin.add(me); const spokes = flip(new THREE.Mesh(S.wheel[i].spokes, trimMat)), blur = flip(new THREE.Mesh(blurG, blurMat)); blur.visible = false; blur.position.x = s * .085; spin.add(spokes, blur); hub.add(spin); if (!traffic) hub.add(flip(new THREE.Mesh(S.wheel[i].caliper, trimMat))); g.add(hub); wheels.push({ hub, spin, spokes, blur, front: !i }); } });
   if (rolling) { const b = S.parts.plate, p = new THREE.Mesh(S.plateG ||= new THREE.PlaneGeometry(b.max.x - b.min.x - .012, b.max.y - b.min.y - .012).translate(0, (b.min.y + b.max.y) / 2, b.max.z + .003), plateMat[type]); body.add(p); }
-  const flame = new THREE.Mesh(S.flame ||= geo((TIPS[type] || [0]).map(x => new THREE.ConeGeometry(.05, .8, 8, 1, true).rotateX(Math.PI / 2).translate(x, 0, .4))), flameM); flame.position.set(0, .345, S.L / 2 + .06); flame.visible = false; g.add(flame);
-  const blob = new THREE.Mesh(new THREE.PlaneGeometry(2.9, S.L * 1.28).rotateX(-Math.PI / 2), blobMat); blob.position.y = .03; g.add(blob);
-  return { g, body, flame, wheels, blob, mats, paint, shell: S, L: S.L, dispose() { for (const m of [paint, tail, mats.red, mats.blue]) m.dispose(); blob.geometry.dispose(); } };
+  const flame = new THREE.Mesh(S.flame ||= geo((TIPS[type] || [0]).map(x => new THREE.ConeGeometry(.05, .8, 8, 1, true).rotateX(Math.PI / 2).translate(x, 0, .4))), flameM); flame.position.set(0, S.tipY, S.L / 2 + .06); flame.visible = false; g.add(flame);
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(2.9 * S.W / 1.93, S.L * 1.28).rotateX(-Math.PI / 2), blobMat); blob.position.y = .03; g.add(blob);
+  return { g, body, flame, wheels, blob, mats, paint, shell: S, L: S.L, W: S.W, damage(x) { if (live) live.wear.value.x = clamp(x, 0, 1); }, dirt(x) { if (live) live.wear.value.y = clamp(x, 0, 1); }, // both 0 = showroom
+     dispose() { for (const m of [paint, tail, mats.red, mats.blue]) m.dispose(); blob.geometry.dispose(); } };
 }
 // Driver's-eye interior: dash, live gauges, wheel, pillars, mirror.
 export function makeCockpit(rt) {

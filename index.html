@@ -19,37 +19,46 @@ h1,h2,.big{font-family:"Avenir Next Condensed","Avenir Next",sans-serif;font-sty
 #msg small{display:block;font:600 21px "Avenir Next";margin-top:12px;letter-spacing:0}
 #bend{position:absolute;left:0;right:0;top:15%;text-align:center;font-size:44px;color:#ff5a3c;opacity:0;transition:opacity .12s;white-space:pre}
 #pop{position:absolute;left:0;right:0;top:60%;text-align:center;font-size:34px;color:#8fdcff;opacity:0}
-#opts{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}#opts button{background:#0a0c11b0;padding:8px 14px;border-left:4px solid var(--o)}#opts button:hover{background:#1b1f2a}#opts b{margin-left:10px;color:var(--o)}#opts kbd{font:600 12px 'Avenir Next';opacity:.6;margin-right:8px}
-#menu,#end,#pause{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:5vh 4.5vw;background:linear-gradient(90deg,#090b10d9 0,#090b1066 36%,#0000 62%),linear-gradient(0deg,#090b10d0 0,#0000 38%)}
-#menu h1{font-size:min(9.6vw,17vh);color:var(--p)}#menu h1 b{color:var(--o)}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
 button:focus-visible{outline:3px solid var(--p);outline-offset:3px}
+#goal{font-size:20px;font-weight:700;margin-top:8px;color:#ffd9c2}
+#tow{position:absolute;left:0;right:0;bottom:84px;text-align:center;font:italic 800 17px "Avenir Next Condensed";letter-spacing:.04em;color:#8fdcff;opacity:0}
+#ui{position:fixed;inset:0}#ui:empty{display:none}
+.scr{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;gap:2vh;padding:4.5vh 4.2vw;background:linear-gradient(90deg,#090b10e0 0,#090b1080 34%,#0000 64%),linear-gradient(0deg,#090b10c8 0,#0000 34%)}
+.scr h1{font-size:min(9.6vw,17vh)}.scr h1 b,.o{color:var(--o)}
+.scr h2{font-size:min(5.4vw,9.4vh)}.scr h3{font:italic 800 26px "Avenir Next Condensed","Avenir Next";line-height:1.05}
+.row{display:flex;gap:3vw;align-items:flex-end;justify-content:space-between}.top{align-items:flex-start}.dim{opacity:.76}.r{text-align:right}
 .pick{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
-.pick button{font:italic 800 25px "Avenir Next Condensed";padding:5px 16px 5px 12px;border-left:5px solid #ffffff30;opacity:.68}
-.pick button.on{background:var(--o);color:#160a04;border-color:var(--p);opacity:1}
-.row{display:flex;gap:4vw;align-items:flex-end;justify-content:space-between}
-.lab{opacity:.75;margin-bottom:8px}
-.go{font:italic 900 40px "Avenir Next Condensed"!important;background:var(--p);color:var(--k);padding:13px 46px;transform:skewX(-10deg)}.go:hover{background:var(--o)}
-#stats{width:330px}#stats h2{font-size:42px;margin-bottom:4px}#stats p{opacity:.85;margin-bottom:12px;min-height:42px}
-.st{display:grid;grid-template-columns:90px 1fr;align-items:center;margin:5px 0}.st i{height:8px;background:#ffffff2b;display:block}.st i::after{content:"";display:block;height:100%;width:var(--v);background:var(--o);transition:width .3s}
-.sw{display:flex;gap:8px;margin-top:14px}.sw button{width:34px;height:24px;transform:skewX(-12deg);border:2px solid #0000}.sw button.on{border-color:var(--p)}
-.keys{opacity:.8;font-size:14px}.keys b{color:var(--p);font-weight:700}
-#end,#pause{justify-content:center;gap:22px;background:#090b10a8;align-items:flex-start;padding-left:9vw}#end h2,#pause h2{font-size:110px}
-#end table{font-size:22px;border-spacing:0 6px;font-variant-numeric:tabular-nums}#end td:first-child{padding-right:44px;opacity:.75}
-#load{position:fixed;inset:0;background:var(--k);display:grid;place-items:center;font-size:44px;transition:opacity .4s;pointer-events:none}
+.pick button{font:italic 800 24px "Avenir Next Condensed";padding:5px 16px 5px 12px;border-left:5px solid #ffffff30;background:#0a0c1166}
+.pick button small{display:block;font:500 14px "Avenir Next";opacity:.8}.pick button:hover{background:#1b1f2ab0}
+.pick button.on,.pick button.on:hover{background:var(--o);color:#160a04;border-color:var(--p)}.pick.big1 button{font-size:38px;padding:7px 24px 7px 16px}
+.pick button.no{opacity:.55}
+.go{font:italic 900 34px "Avenir Next Condensed"!important;background:var(--p);color:var(--k);padding:11px 40px;transform:skewX(-10deg);white-space:nowrap}.go:hover{background:var(--o)}
+.sub{font-weight:600;padding:9px 16px;background:#0a0c11b0;border-left:4px solid #ffffff40}.sub:hover{background:#1b1f2a}
+.cash{font:italic 900 34px "Avenir Next Condensed";font-variant-numeric:tabular-nums}
+.opts{display:flex;gap:8px;flex-wrap:wrap;max-width:900px}.opts button{background:#0a0c11b0;padding:7px 13px;border-left:4px solid var(--o)}.opts button:hover{background:#1b1f2a}.opts b{margin-left:9px;color:#ff8a55}.opts kbd{font:600 12px "Avenir Next";opacity:.65;margin-right:7px}
+.st{display:grid;grid-template-columns:92px 1fr;align-items:center;margin:5px 0}.st i{height:8px;background:#ffffff2b;display:block}.st i::after{content:"";display:block;height:100%;width:var(--v);background:var(--o)}
+.pan{width:min(390px,30vw);background:#0a0c11b8;padding:18px 20px}.pan p{margin:6px 0 12px}.pan table,.res{font-variant-numeric:tabular-nums;border-spacing:0 5px}.pan td:first-child{padding-right:18px;opacity:.8}
+.ev{display:grid!important;grid-template-columns:34px 1fr auto;gap:12px;align-items:center;width:min(470px,36vw)}.ev em{font:600 14px "Avenir Next";opacity:.85}
+.md{width:26px;height:26px;border-radius:50%;border:3px solid #ffffff40;display:inline-block;vertical-align:-5px}.m1{background:#b5713c;border-color:#e0a878}.m2{background:#b9c2cc;border-color:#eef3f7}.m3{background:#f0b429;border-color:#ffe08a}
+.set{display:grid;gap:4px;width:min(620px,60vw)}.set button{display:grid;grid-template-columns:1fr 210px;padding:9px 16px;background:#0a0c11b0;border-left:4px solid #ffffff40;font-weight:600}.set button:hover{background:#1b1f2a}.set b{color:#ff8a55}
+.bar{display:inline-block;width:120px;height:8px;background:linear-gradient(90deg,var(--o) var(--v),#ffffff30 var(--v));margin-right:10px}
+.up{display:grid!important;grid-template-columns:88px 78px auto;gap:12px;align-items:center;width:100%}.pip{letter-spacing:3px;color:#ff8a55}
+.sw{display:flex;gap:8px;margin:12px 0}.sw button{width:34px;height:24px;transform:skewX(-12deg);border:2px solid #ffffff30}.sw button.on{border:3px solid var(--p)}
+.keys{opacity:.85;font-size:14px}.mid{justify-content:center;background:linear-gradient(90deg,#090b10e0 0,#090b10a0 38%,#090b1020 78%)}.mid h2{font-size:min(9vw,15vh)}
+.res{font-size:19px}.res td{padding-right:28px}.res .me td{color:#ff8a55;font-weight:700}
+.shot{justify-content:flex-end;background:none}.shot .row{background:#0a0c11b8;padding:12px 18px;align-items:center}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+#load{position:fixed;inset:0;z-index:5;align-content:center;text-align:center;background:var(--k);display:grid;place-items:center;font-size:44px;transition:opacity .4s;pointer-events:none}
+#load small{display:block;font:500 18px 'Avenir Next';margin-top:14px;opacity:.85}
 #flash{position:absolute;inset:0;opacity:0;background:linear-gradient(90deg,#f002,#0000 25%,#0000 75%,#02f2)}
 </style></head><body>
 <canvas id="c"></canvas>
 <div id="hud" class="hide"><div id="flash"></div>
- <div id="tl"><div class="big" id="pos"></div><div id="gap"></div></div>
+ <div id="tl"><div class="big" id="pos"></div><div id="gap"></div><div id="goal"></div></div>
  <div id="tr"><div class="big" id="time"></div><div id="best"></div><div id="tick"></div></div>
  <canvas id="map" width="300" height="540"></canvas><canvas id="gauge" width="580" height="580"></canvas>
- <div id="scan"></div><div id="bend" class="big"></div><div id="pop" class="big"></div><div id="msg" class="big"></div></div>
-<div id="menu"><h1>COAST<b>BREAKER</b></h1>
- <div class="row"><div style="display:flex;gap:4vw"><div><div class="lab">Road (up / down)</div><div class="pick" id="stages"></div></div><div><div class="lab">Car (left / right)</div><div class="pick" id="cars"></div></div></div>
- <div id="stats"></div></div>
- <div class="row"><div><div id="opts"></div><div class="keys"><b>Arrows / WASD</b> drive &nbsp; <b>Shift</b> nitro &nbsp; <b>Space</b> handbrake &nbsp; <b>C</b> camera &nbsp; <b>B</b> look back &nbsp; <b>H</b> horn &nbsp; <b>R</b> reset<br><b>T</b> auto / manual &nbsp; <b>E / Q</b> shift &nbsp; <b>M</b> music &nbsp; <b>Esc</b> pause &nbsp; Gamepads work too</div></div><button class="go" id="go">DRIVE</button></div></div>
-<div id="pause" class="hide"><h2>PAUSED</h2><div class="pick"><button id="resume">Resume</button><button id="restart">Restart</button><button id="quit">Main menu</button><button id="exit">Quit game</button></div></div>
-<div id="end" class="hide"><h2 id="endT"></h2><table id="endB"></table><div class="pick"><button id="again">Race again</button><button id="back">Main menu</button></div></div>
+ <div id="scan"></div><div id="tow">SLIPSTREAM</div><div id="bend" class="big"></div><div id="pop" class="big"></div><div id="msg" class="big"></div></div>
+<div id="ui"></div>
 <div id="load" class="big">COASTBREAKER</div>
 <script type="module" src="src/game.js"></script></body></html>
