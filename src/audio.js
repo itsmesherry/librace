@@ -146,6 +146,7 @@ const bell = (f, t, a, len) => { tone('sine', f, t, a, len); tone('sine', f * 2.
 const pop = g => hitB(buf.pop[R() * 4 | 0], g, { rate: .8 + R() * .5 }), hz = m => 440 * 2 ** ((m - 69) / 12), run = (notes, gap, a, len) => notes.forEach((n, i) => bell(hz(n), ac.currentTime + i * gap, a, len));
 const FX = {
   hit(p) { const a = clamp(p / 25, .06, 1); hitB(buf.crunch[R() * 2 | 0], .12 + a * .78, { rate: 1.25 - a * .35 + R() * .1 }); },
+  land(v) { const a = clamp(v / 9, .1, 1); hitB(buf.kick, .14 + a * .4, { rate: .8 - a * .2 }); hitB(buf.shift, a * .3, { rate: .6 }); if (v > 6) hitB(buf.crunch[0], a * .22, { rate: .7 }); }, // tyres and springs, not bodywork
   beep(hi) { const t = ac.currentTime; tone('triangle', hi ? 1174.7 : 587.3, t, .34, hi ? .8 : .24); tone('square', hi ? 1174.7 : 587.3, t, .05, hi ? .6 : .18); if (hi) tone('triangle', 1760, t, .16, .8); },
   click() { const t = ac.currentTime; tone('sine', 1250, t, .16, .05, sfxB, 900); hitB(buf.hat, .06); },
   horn() { const t = ac.currentTime; for (const f of [370, 466]) { tone('sawtooth', f, t, .11, .6, sfxB, 0, .015); tone('square', f * 1.003, t, .05, .6, sfxB, 0, .015); } },

@@ -10,6 +10,9 @@ export const STEP = 5, ROAD = 8.4, WALL = 9.9, LANE = [1.8, 5.3];
 export const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+// Critically damped follow, exact for any frame time: starts and stops gently, never overshoots. o is { x, v }.
+export function ease(o, to, w, dt) { const e = Math.exp(-w * dt), q = (o.v + w * (o.x - to)) * dt; o.x = to + (o.x - to + q) * e; o.v = (o.v - w * q) * e; return o.x; }
+export const pull = c => Math.abs(c.v) * .012 + clamp(c.along * .013, -.14, .1); // metres the chase camera sits further back: mostly speed, a little weight
 export function rng(a) {
   return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
@@ -81,7 +84,7 @@ export function stepCar(c, inp, p, dt) {
     if (c.rpm > .965 && c.gear < g.length) { c.gear++; c.shift = .16; }
     else if (c.gear > 1 && av / g[c.gear - 2] < (thr > .8 ? .8 : .55)) { c.gear--; c.shift = .1; }
   }
-  const want = Math.max(IDLE + (av < 4 ? thr * .35 : 0), av / g[c.gear - 1]);
+  const want = Math.max(IDLE + (c.gear === 1 && c.v > -1 ? thr * .42 : 0) /* the clutch slips until the road catches up: no bogging off the line */, av / g[c.gear - 1]);
   c.rpm += (Math.min(want, 1.03) - c.rpm) * Math.min(1, dt * 14);
   const tq = av / g[c.gear - 1] > 1 ? 0 : 1 - ((c.rpm - .7) / .85) ** 2;
   const topA = sp.accel * g[0] / g[g.length - 1] * .88, cd = topA / sp.vmax ** 2;
@@ -178,6 +181,10 @@ export function assist(c, inp, p, dt, autoBrake) {
   if (!c.air) { inp.help = true; const f = TUNE.follow * at(p.k, c.s) * c.v * dt; c.phi += f; c.psi += f; }
   return inp;
 }
+// Racing line: wide on the way in, across the apex, wide on the way out.
+export const line = (p, s) => clamp(at(p.k, s + 15) * 1100 - (at(p.k, s + 110) + at(p.k, s - 70)) * 450, -3.4, 3.4);
+// Speed at which a car with this gap in front can still slow to the leader's speed without drama.
+export const follow = (gap, lead, brake = 5.5) => gap < 3 ? lead * .8 : Math.sqrt(lead * lead + 2 * brake * (gap - 3));
 export const vs = o => o.dir ? o.v * o.dir : o.v * Math.cos(o.phi || 0);
 function addV(o, x) { o.v = o.dir ? Math.max(0, (vs(o) + x) * o.dir) : o.v + x; }
 export function collide(a, b) {

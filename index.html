@@ -23,7 +23,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 button:focus-visible{outline:3px solid var(--p);outline-offset:3px}
 #goal{font-size:20px;font-weight:700;margin-top:8px;color:#ffd9c2}
 #tow{position:absolute;left:0;right:0;bottom:84px;text-align:center;font:italic 800 17px "Avenir Next Condensed";letter-spacing:.04em;color:#8fdcff;opacity:0}
-#ui{position:fixed;inset:0}#ui:empty{display:none}
+#ui{position:fixed;inset:0}#ui:empty{display:none}body:has(#ui:empty){cursor:none}
 .scr{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;gap:2vh;padding:4.5vh 4.2vw;background:linear-gradient(90deg,#090b10e0 0,#090b1080 34%,#0000 64%),linear-gradient(0deg,#090b10c8 0,#0000 34%)}
 .scr h1{font-size:min(9.6vw,17vh)}.scr h1 b,.o{color:var(--o)}
 .scr h2{font-size:min(5.4vw,9.4vh)}.scr h3{font:italic 800 26px "Avenir Next Condensed","Avenir Next";line-height:1.05}

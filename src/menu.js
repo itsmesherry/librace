@@ -54,7 +54,7 @@ export function menus(G) {
     pick: i => G.pickCar(+i), paint: q => G.pickCar(G.car, +q), finish: () => { const f = ['gloss', 'metallic', 'pearl', 'matte']; G.store.finish = f[(f.indexOf(G.store.finish || 'gloss') + 1) % 4]; G.pickCar(G.car, G.paint); },
     buy: () => { if (K.buy(C, CARS[G.car].id)) { sfx.unlock?.(); G.save(); draw(); } }, up: k => { if (K.upgrade(C, CARS[G.car].id, k)) { sfx.cash?.(); G.save(); draw(); } },
     road: i => { if (+i !== G.stage) G.pickStage(+i); }, opt: k => { if (scr === 'settings') { opt[k] = +!opt[k]; G.store.opt = opt; G.save(); draw(); } else G.setOpt(k); }, mood: () => G.pickStage(G.stage, (G.mood + 1) % G.moods(G.stage).length), set: k => { adjust(k); draw(); },
-    resume: () => G.resume(), restart: () => G.restart(), photo: () => G.snap(), save: () => G.savePhoto(), unsnap: () => G.snapEnd(), leave: () => G.toMenu(G.rule.id ? 'career' : 'home'), next: () => { const e = K.nextEvent(C); carNow(); G.drive(e); },
+    resume: () => G.resume(), restart: () => G.restart(), photo: () => G.snap(), save: () => G.savePhoto(), unsnap: () => G.snapEnd(), leave: () => { const id = G.rule.id; G.toMenu(id ? 'career' : 'home'); if (id && !C.medals[id]) { [chap, sel] = id.split('.').map(Number); draw(); } }, next: () => { const e = K.nextEvent(C); carNow(); G.drive(e); },
   };
   document.addEventListener('click', e => { const a = e.target.closest?.('[data-a]')?.dataset.a; if (!a) return; const [k, v] = a.split(':'); sfx.click(); A[k](v); });
   function move(dx, dy) { // nearest button in that direction, sideways distance counting double

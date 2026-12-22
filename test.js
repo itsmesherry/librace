@@ -1,6 +1,6 @@
 // Every car must be able to drive every stage cleanly, and hard hits must register.
 import assert from 'node:assert';
-import { CARS, STAGES, COP, buildPath, at, steerTo, assist, newCar, autopilot, stepCar, collide } from './src/sim.js';
+import { CARS, STAGES, COP, ease, pull, line, follow, clamp, buildPath, at, steerTo, assist, newCar, autopilot, stepCar, collide } from './src/sim.js';
 import * as K from './src/career.js';
 for (const st of STAGES) {
   const p = buildPath(st);
@@ -38,6 +38,8 @@ const p = buildPath(STAGES[0]);
   for (const spec of CARS) { const c = newCar(spec, 100, 0); c.v = 35; c.gear = 3; let hi = 0, lo = 0; for (let i = 0; i < 360; i++) { const on = i < 96; steerTo(c, on ? 1 : 0, 1 / 120); stepCar(c, { thr: .6, brk: 0, hand: on }, f, 1 / 120); c.d = 0; hi = Math.max(hi, c.slip); lo = Math.min(lo, c.slip); }
     console.log(spec.id, 'slide', hi * 57 | 0, 'deg, snap-back', -lo * 57 | 0, 'deg, keeps', c.v / 35 * 100 | 0, '% speed'); assert(hi > .3 && hi < .8 && lo > -.2 && Math.abs(c.slip) < .05); } }
 for (const spec of CARS) { const c = newCar(spec, 60, 0); let t = 0; while (c.v < 26.8 && t < 20) { stepCar(c, { thr: 1, brk: 0 }, p, 1 / 120); t += 1 / 120; } console.log(spec.id, '0-60', t.toFixed(2)); assert(t < 6); }
+for (const hz of [30, 60, 120]) for (const mph of [0, 80, 150]) { // the chase camera must not zoom with the throttle key: tap it, hold it, let go, brake
+  const c = newCar(CARS[0], 200, 0), o = { x: 0, v: 0 }; c.v = mph / 2.237; o.x = pull(c); let far = 0; for (let i = 0; i < hz * 6; i++) { const t = i / hz, w = o.x; stepCar(c, { thr: t < 2 ? t * 4 % 1 < .5 : t < 4, brk: t > 5 }, p, 1 / hz); far = Math.max(far, Math.abs(ease(o, pull(c), 3.5, 1 / hz) - w) * hz); } assert(far < .7, 'camera zooms with the pedals: ' + far.toFixed(2) + ' m/s'); }
 const a = newCar(CARS[0], 100, 2), b = { s: 103, d: 2, v: 25, dir: -1, L: 4.5, W: 1.9, y: null }; a.v = 60; collide(a, b); assert(a.crash > 0 && b.wreck > 0, 'head-on must wreck both');
 for (let i = 0; i < 600; i++) stepCar(a, { thr: 0, brk: 0 }, p, 1 / 120); assert.equal(a.crash, 0, 'crash timer must end at exactly 0, it is used as a flag');
 { const c = newCar(CARS[0], 100, 0); c.v = 30; stepCar(c, { thr: 1, brk: 0 }, p, 0); stepCar(c, { thr: 1, brk: 0 }, p, 1 / 120); assert(Number.isFinite(c.v + c.psi + c.rpm), 'zero-length frame must not poison the car'); }
@@ -48,4 +50,7 @@ for (let i = 0; i < 600; i++) stepCar(a, { thr: 0, brk: 0 }, p, 1 / 120); assert
     const c = newCar(spec, s, sd * 8.9); c.v = v; c.gear = 3; c.phi = c.psi = sd * .12; let t = 0; for (; t < .4; t += 1 / 120) { steerTo(c, sd, 1 / 120); stepCar(c, assist(c, { thr: .5, brk: 0 }, p, 1 / 120), p, 1 / 120); }
     for (t = 0; t < 4 && c.d * sd > 7; t += 1 / 120) { steerTo(c, -sd, 1 / 120); stepCar(c, assist(c, { thr: .5, brk: 0 }, p, 1 / 120), p, 1 / 120); } worst = Math.max(worst, t); if (v >= 30) far = Math.max(far, Math.abs(c.phi)); sum += t; kept += c.v / v; n++; } }
   console.log('off the rail: worst', worst.toFixed(2) + 's, average', (sum / n).toFixed(2) + 's, steepest exit', far * 57 | 0, 'deg, keeps', kept / n * 100 | 0, '% speed'); assert(worst < .9 && far < .5, 'rail holds the car'); }
+{ // the racing line cuts bends without leaving the road, and traffic that follows the gap rule stops short of a parked car
+  for (const st of STAGES) { const p = buildPath(st), run = f => { const c = newCar(CARS[0], 60, 1.8); let t = 0; while (c.s < p.finish) { autopilot(c, p, 1 / 120, f(c.s)); t += 1 / 120; assert(Math.abs(c.d) < 7.5 && !c.ev.some(e => e[0] === 'wall')); c.ev.length = 0; } return t; }; assert(run(s => line(p, s)) < run(() => 1.8) + .3, 'racing line is slower on ' + st.name); }
+  let g = 125, v = 31, hard = 0; for (let t = 0; t < 30; t += 1 / 60) { const a = clamp(follow(g, 0) - v, -9 / 60, 3 / 60); hard = Math.min(hard, a * 60); v += a; g -= v / 60; } assert(g > 1 && v < .5 && hard > -8.9, `traffic stops ${g.toFixed(1)} m short, braking ${-hard.toFixed(1)}`); }
 console.log('ok');
