@@ -7,7 +7,7 @@ export const MAXUP = 3;
 const TIER = { corvid: 0, ibex: 1, solenne: 1.3, halcyon: 1.7, aurelian: 3 };
 export const upCost = (id, lvl) => Math.round((1500 + PRICE[id] * .06) * (lvl + 1) / 100) * 100;
 export function tuned(spec, up = {}, grip = 1) {
-  const e = up.engine || 0; return { ...spec, accel: spec.accel * (1 + e * .05), vmax: spec.vmax * (1 + e * .018), gears: spec.gears.map(g => g * (1 + e * .018)), grip: spec.grip * (1 + (up.tyres || 0) * .03) * grip, brake: spec.brake * (1 + (up.brakes || 0) * .06) * (.5 + grip / 2), nitro: up.nitro || 0 };
+  const e = up.engine || 0; return { ...spec, accel: spec.accel * (1 + e * .05), vmax: spec.vmax * (1 + e * .018), gears: spec.gears.map(g => g * (1 + e * .018)), grip: spec.grip * (1 + (up.tyres || 0) * .03) * grip, brake: spec.brake * (1 + (up.brakes || 0) * .06) * (.5 + grip / 2), wet: grip, nitro: up.nitro || 0 };
 }
 export const rating = (id, up = {}) => TIER[id] + Object.values(up).reduce((a, b) => a + b, 0) / 9; // 0 stock CORVID .. 4.3 maxed AURELIAN
 

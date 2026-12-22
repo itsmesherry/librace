@@ -73,7 +73,7 @@ export const IDLE = .13;
 export function newCar(spec, s, d) {
   return { spec, s, d, v: 0, psi: 0, phi: 0, steer: 0, delta: 0, skid: 0, yaw: 0, gear: 1, rpm: IDLE, shift: 0, y: null, vy: 0, air: false, alat: 0, along: 0, slip: 0, crash: 0, spin: 0, auto: true, L: spec.L || 4.5, W: 1.9, ev: [], thr: 0, brk: 0, drift: 0, flat: 0 };
 }
-export function crash(c, power) { if (c.crash > 0) return; c.crash = 2.6; c.spin = (c.d > 0 ? 1 : -1) * (5 + power * .1); c.vy = 4 + power * .06; c.air = true; c.ev.push(['crash', power]); }
+export function crash(c, power, why) { if (c.crash > 0 || c.safe > 0) return; c.why = why; c.crash = 2.6; c.spin = (c.d > 0 ? 1 : -1) * (5 + power * .1); c.vy = 4 + power * .06; c.air = true; c.ev.push(['crash', power]); }
 export function stepCar(c, inp, p, dt) {
   if (!(dt > 0)) return; // duplicate frame timestamps happen; acceleration divides by dt
   const sp = c.spec, k = at(p.k, c.s), g = sp.gears, off = Math.abs(c.d) > ROAD - .4;
@@ -82,11 +82,11 @@ export function stepCar(c, inp, p, dt) {
   const wrecked = c.crash > 0;
   if (wrecked) {
     thr = 0; brk = 0; c.crash = Math.max(0, c.crash - dt); c.v *= Math.exp(-dt * (c.air ? .35 : 1.5)); c.phi *= Math.exp(-dt * 2);
-    if (c.crash <= 0) { c.v = Math.min(c.v, 6); c.psi = c.phi = c.yaw = 0; c.d = clamp(c.d, -6, 6); c.gear = 1; c.ev.push(['reset']); }
+    if (c.crash <= 0) { c.v = clamp(c.v, 0, 12); c.safe = 2.5; c.psi = c.phi = c.yaw = 0; c.d = clamp(c.d, -6, 6); c.gear = 1; c.ev.push(['reset']); }
   }
   // drivetrain
   const av = Math.abs(c.v);
-  c.shift = Math.max(0, c.shift - dt); c.flat = Math.max(0, c.flat - dt); // spiked tyres: run-flats, they come back
+  c.shift = Math.max(0, c.shift - dt); c.safe = Math.max(0, (c.safe || 0) - dt); c.flat = Math.max(0, c.flat - dt); // spiked tyres: run-flats, they come back
   if (c.auto && !c.shift && c.v > 0) {
     if (c.rpm > .965 && c.gear < g.length) { c.gear++; c.shift = .16; }
     else if (c.gear > 1 && av / g[c.gear - 2] < (thr > .8 ? .8 : .55)) { c.gear--; c.shift = .1; }
@@ -98,7 +98,7 @@ export function stepCar(c, inp, p, dt) {
   let a = 0;
   const reverse = c.v < .5 && brk > 0 && !thr;
   if (!c.air) {
-    if (!c.shift) a += thr * sp.accel * tq * g[0] / g[c.gear - 1] * (c.boost || 1);
+    if (!c.shift) a += Math.min(thr * sp.accel * tq * g[0] / g[c.gear - 1] * (c.boost || 1), 13.5 * (sp.wet ?? 1)); // what the tyres can put down
     if (reverse) a -= c.v > -8 ? 5 * brk : 0; else a -= Math.sign(c.v) * brk * sp.brake;
     if (hb) a -= Math.sign(c.v) * 4;
     a -= Math.sign(c.v) * (.25 + (thr ? 0 : .9 * c.rpm) + (off ? .5 + av * .03 : 0) + (c.flat ? Math.max(0, av - 34) * .35 : 0));
@@ -115,13 +115,13 @@ export function stepCar(c, inp, p, dt) {
     c.delta += (lock - c.delta) * Math.min(1, dt * 30);
     if (c.air) { c.alat = 0; c.skid = 0; c.psi += c.yaw * dt; }
     else {
-      const af = c.delta - front, ar = -rear, load = clamp(c.along * .010, -.14, .1); // weight shifts to the nose under braking
+      const af = c.delta - front, ar = -rear, load = clamp(c.along * TUNE.load, -.16, .1); // weight shifts to the nose under braking
       const drive = clamp(Math.abs(a) / G, 0, .9), rg = G * (1.09 + load) * (hb ? .6 : Math.sqrt(1 - drive * drive * (brk ? .25 : .45)));
       const Ff = G * (1 - load) * tyre(af) / 2, Fr = rg * tyre(ar) / 2, ay = Ff * Math.cos(c.delta) + Fr;
       let yawA = (FA * Ff - RA * Fr) / 1.35;
 // Stability control: a spring on slide angle plus a damper on yaw. Spring alone snaps back into the opposite spin.
       const free = hb ? .38 : inp.help ? .1 : .2, over = Math.max(0, Math.abs(beta) - free), sliding = smooth(.05, .25, Math.abs(beta));
-      yawA -= Math.sign(beta) * over * (hb ? 45 : inp.help ? 20 : 9) + (c.yaw - ay / Math.max(v, 8)) * sliding * (hb ? 4 : 13);
+      yawA -= Math.sign(beta) * over * (hb ? 45 : inp.help ? 20 : 9) + (c.yaw - ay / Math.max(v, 8)) * (sliding * (hb ? 4 : 13) + (hb ? 0 : (1 - sliding) * TUNE.damp * smooth(15, 50, v))); // and at speed always a little: no fishtail when the wheel is let go
       // A held drift: the handbrake starts it, throttle and steering into it (or just the bend itself) keep it, letting go on a straight settles it, dabs of opposite lock trim it and holding that, or lifting off, ends it.
       if (hb) { if (v > 13 && c.steer * beta > .02) c.drift = Math.sign(beta) * Math.max(Math.abs(c.drift), clamp(Math.abs(beta) * 3, .5, 1)); }
       else if (c.drift) { const sd = Math.sign(c.drift), q = c.steer * sd, m = Math.min(1, Math.abs(c.drift) + dt * (thr < .3 || off || v < 11 ? -5 : q > .15 ? 4 : q < -.3 ? -2.6 : k * sd * v * v > G * .16 ? .75 - Math.abs(c.drift) : -1.5)); c.drift = m > 0 ? sd * m : 0; yawA = (c.drift * (.42 + .14 * Math.max(0, q)) - beta) * 40 - (c.yaw - ay / v) * 11; }
@@ -144,7 +144,7 @@ export function stepCar(c, inp, p, dt) {
     const sd = Math.sign(c.d), hit = c.v * Math.sin(c.phi) * sd; c.d = sd * lim;
     if (hit > 0) {
       c.scrape = true; c.drift = 0; if (hit > 2.5) c.ev.push(['wall', hit]);
-      if (hit > 21) crash(c, hit);
+      if (hit > 45) crash(c, hit, 'Hit the rail head-on'); // short of that a rail costs speed and paint, never the race: missing one bend tops out near 26
       // Glance off: point along the rail, keep any rotation already heading away from it, and let steering away peel the nose off at once.
       const away = Math.max(0, -c.steer * sd); c.phi = -sd * Math.max(Math.min(.12, Math.abs(c.phi) * .25), away * .08);
       if (c.psi * sd > c.phi * sd) c.psi = c.phi; if (c.yaw * sd > 0) c.yaw = 0;
@@ -163,7 +163,7 @@ export function stepCar(c, inp, p, dt) {
   c.gy = gy; c.thr = thr; c.brk = reverse ? 0 : brk; c.hand = hb; c.along = (c.v - v0) / dt; c.off = off;
 }
 // Keyboard filter: keys ramp in more gently at speed, but always release and reverse quickly.
-export const TUNE = { slow: 6.5, fast: 4.5, back: 11, centre: 1.4, follow: .35 };
+export const TUNE = { slow: 6.5, fast: 4.5, back: 11, centre: 1.4, follow: .35, damp: 36, load: .02 };
 export function steerTo(c, x, dt) { const rate = Math.abs(x) < Math.abs(c.steer) || x * c.steer < 0 ? TUNE.back : lerp(TUNE.slow, TUNE.fast, smooth(20, 70, Math.abs(c.v))); c.steer += clamp(x - c.steer, -rate * dt, rate * dt); }
 
 // One driver for the rival, the cops, the finish-line autopilot and the tests.
@@ -195,7 +195,7 @@ export function assist(c, inp, p, dt, autoBrake) {
 export const line = (p, s) => clamp(at(p.k, s + 15) * 1100 - (at(p.k, s + 110) + at(p.k, s - 70)) * 450, -3.4, 3.4);
 // How hard a rival drives (e: about .3 crawling, 1 flat out). For most of the road a slow loop learns the player's pace (r.form) and keeps the pack together;
 // over the last third the loop lets go (only a little on Easy), so whoever drives that part better than they drove before wins it. The level sets how fast that last part can be.
-export function effort(r, gap, done, lv, dt) { const late = smooth(.6, .75, done), free = late * clamp(.6 + lv * .4, .2, 1), best = .77 + lv * (lv < 0 ? .27 : .17), pace = lerp(r.form, Math.min(best, (r.form + best) / 2), late), e = clamp(pace - gap / lerp(420, 3000, free), 0, 1.35); if (gap > -150) r.form = clamp(r.form + (e - r.form) * (1 - late) * dt / 12, .2, 1.2); return e; }
+export function effort(r, gap, done, lv, dt) { const late = smooth(.6, .75, done), free = late * clamp(.6 + lv * .4, .2, 1), best = .89 + lv * (lv < 0 ? .25 : .17), pace = lerp(r.form, Math.min(best, (r.form + best) / 2), late), e = clamp(pace - gap / lerp(420, 3000, free), 0, 1.35); if (gap > -150) r.form = clamp(r.form + (e - r.form) * (1 - late) * dt / 12, .2, 1.2); return e; }
 // Can a patrol car still see its target? Close always; further off only along an open, fairly straight road.
 export const sees = (p, a, b, dark = false) => Math.abs(a - b) < 55 || Math.abs(a - b) < 260 && !dark && Math.abs(at(p.h, a) - at(p.h, b)) < .3;
 // Speed at which a car with this gap in front can still slow to the leader's speed without drama.
@@ -216,7 +216,8 @@ export function collide(a, b) {
   a.s -= sl * lon * fa; b.s += sl * lon * fb;
   if (rel <= 0) return .5;
   addV(a, -sl * rel * 1.15 * fa); addV(b, sl * rel * 1.15 * fb);
-  if (rel > 27) for (const o of [a, b]) if (o.dir) { o.wreck = 8; o.spin = (Math.random() - .5) * 8; } else crash(o, rel);
+  // Only whoever drove into the other can be wrecked, or both when they meet head-on: a car struck from behind is shoved along, never flipped by something its driver could not see.
+  const front = sl > 0 ? b : a, headOn = vs(front) < -3; if (rel > 30 && lat > .9) for (const o of [a, b]) if (o.dir) { o.wreck = 8; o.spin = (Math.random() - .5) * 8; } else if (headOn || o !== front) { const x = o === a ? b : a; crash(o, rel, headOn ? 'Head-on collision' : 'Ran into ' + (x.name || (x.dir ? 'traffic' : 'a patrol car'))); }
   return rel;
 }
 
