@@ -7,7 +7,7 @@ import { clamp } from './sim.js';
 const RAD = .345;
 const std = (color, roughness = .5, metalness = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
 const M = {
-  glass: std(0x07090d, .04, .2, { envMapIntensity: 1.3, transparent: true, opacity: .72 }), dark: std(0x0b0b0d, .75), tyre: std(0x101011, .9), rim: std(0xb9bec6, .25, .9), chrome: std(0xdadde2, .12, 1),
+  glass: std(0x04060a, .02, .3, { envMapIntensity: 1.5, transparent: true, opacity: .82 }), dark: std(0x0b0b0d, .75), tyre: std(0x101011, .9), rim: std(0xb9bec6, .25, .9), chrome: std(0xdadde2, .12, 1),
   lamp: std(0xffffff, .15, 0, { emissive: 0xfff1d0, emissiveIntensity: .9 }), amber: std(0xff8a10, .4, 0, { emissive: 0xff7a00, emissiveIntensity: .5 }), white: std(0xe9ebee, .35),
 };
 export const carMats = M;
@@ -21,7 +21,7 @@ const blobMat = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, o
 // Bodies come from blender/cars.py. Paint, glass and lights keep their own material; the rest is one mesh whose vertices carry
 // colour plus rm = (roughness, metalness, ambient occlusion), so rubber, chrome and leather share a single draw call.
 // Live reflections for the player's car: a small cube map around it, refreshed one face per frame and used by the clear coat.
-const liveRT = new THREE.WebGLCubeRenderTarget(192, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), liveCam = new THREE.CubeCamera(1.2, 2600, liveRT), LIVE = { t: { value: liveRT.texture }, on: { value: 0 } }, ORDER = [0, 1, 2, 0, 1, 4, 0, 1, 5]; let face = 0;
+const liveRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), liveCam = new THREE.CubeCamera(1.2, 2600, liveRT), LIVE = { t: { value: liveRT.texture }, on: { value: 0 } }, ORDER = [0, 1, 2, 0, 1, 4, 0, 1, 5]; let face = 0;
 export function reflect(R, scene, car) {
   const was = [R.getRenderTarget(), R.shadowMap.autoUpdate, car.g.visible], tm = R.toneMapping; R.toneMapping = THREE.NoToneMapping; if (!LIVE.on.value) { liveCam.coordinateSystem = R.coordinateSystem; liveCam.updateCoordinateSystem(); }
   liveCam.position.copy(car.g.position); liveCam.position.y += .9; liveCam.updateMatrixWorld(true); car.g.visible = false; R.shadowMap.autoUpdate = false;
@@ -30,17 +30,17 @@ export function reflect(R, scene, car) {
 }
 export const resetReflect = () => { LIVE.on.value = 0; };
 // Paint finishes: [flake, colour-shift, reflection blur], then how the clear coat and base behave. 'gloss' is the default.
-const FINISH = { gloss: [.06, 0, 0, { metalness: .42, roughness: .36, clearcoat: 1, clearcoatRoughness: .07 }], metallic: [.17, 0, 0, { metalness: .72, roughness: .34, clearcoat: 1, clearcoatRoughness: .05 }], matte: [0, 0, 4.5, { metalness: .25, roughness: .62, clearcoat: .22, clearcoatRoughness: .55 }], pearl: [.10, 1, 0, { metalness: .5, roughness: .3, clearcoat: 1, clearcoatRoughness: .04 }] };
+const FINISH = { gloss: [.05, 0, 0, { metalness: .3, roughness: .5, clearcoat: 1, clearcoatRoughness: .02 }], metallic: [.17, 0, 0, { metalness: .72, roughness: .34, clearcoat: 1, clearcoatRoughness: .02 }], matte: [0, 0, 4.5, { metalness: .25, roughness: .62, clearcoat: .22, clearcoatRoughness: .55 }], pearl: [.10, 1, 0, { metalness: .5, roughness: .34, clearcoat: 1, clearcoatRoughness: .02 }] };
 export const carSun = { value: 1 }; // cars darken together when the road runs into the shade of a cliff or a cloud
 const pbr = (m, own, live) => { m.vertexColors = true; m.customProgramCacheKey = () => 'rm' + own + !!live; m.onBeforeCompile = s => {
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 rm; varying vec3 vRm, vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRm = rm; vO = position;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRm, vO; uniform float carSun;').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= carSun; reflectedLight.directSpecular *= carSun;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularDirect *= carSun;\n#endif').replace('#include <aomap_fragment>', 'reflectedLight.indirectSpecular *= vRm.z;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= vRm.z;\n#endif');
   if (live) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
     { vec3 q = fract(sin(floor(vO * 700.) * mat3(127.1, 311.7, 74.7, 269.5, 183.3, 246.1, 113.5, 271.9, 124.6)) * 43758.5); // metal flake: every speck tilts its own way, fading before it could shimmer
-      float D = length(vViewPosition), nv = saturate(dot(normal, normalize(vViewPosition))); normal = normalize(normal + (q - .5) * fin.x * smoothstep(7., 1.5, D)); diffuseColor.rgb *= mix(.42, 1.12, nv); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.gbr * 1.15 + .03, fin.y * pow(1. - nv, 1.6) * .75);
+      float D = length(vViewPosition), nv = saturate(dot(normal, normalize(vViewPosition))); normal = normalize(normal + (q - .5) * fin.x * smoothstep(7., 1.5, D)); diffuseColor.rgb *= diffuseColor.rgb * .55 + .45; diffuseColor.rgb *= mix(.3, 1.05, nv * nv); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.gbr * 1.15 + .03, fin.y * pow(1. - nv, 1.6) * .75);
       float low = smoothstep(.75, .1, vO.y), grime = wear.y * low + wear.x * .35 * low; vec3 e = vO * vec3(11., 19., 3.2); float n1 = vn(e), n2 = vn(e * vec3(4., 9., 3.) + 7.), ends = .45 + .55 * smoothstep(.9, 2.1, abs(vO.z)) + .3 * smoothstep(.8, .95, abs(vO.x));
       worn = smoothstep(1. - wear.x * .52 * ends, 1.05 - wear.x * .42 * ends, n1 * .55 + n2 * .5) * step(.001, wear.x); float bare = worn * smoothstep(.45, .7, n2);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.035), worn * .7); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.26), bare * .6); float mud = clamp(grime * (.5 + n1), 0., .85); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.17, .13, .09), mud); worn = max(worn, mud); }`).replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= 1. - worn * .9; material.roughness = mix(material.roughness, .7, worn);');
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.035), worn * .7); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.26), bare * .6); float mud = clamp(grime * (.5 + n1), 0., .85); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.17, .13, .09), mud); worn = max(worn, mud); }`).replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoatF0 = vec3(.065); material.clearcoat *= 1. - worn * .9; material.roughness = mix(material.roughness, .7, worn);');
   if (live) { s.uniforms.liveT = LIVE.t; s.uniforms.liveOn = LIVE.on; s.uniforms.fin = live.fin; s.uniforms.wear = live.wear; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform samplerCube liveT; uniform float liveOn; uniform vec3 fin; uniform vec2 wear; float worn = 0.;\nfloat h3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5); }\nfloat vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec2 o = vec2(0., 1.); return mix(mix(mix(h3(i), h3(i + o.yxx), f.x), mix(h3(i + o.xyx), h3(i + o.yyx), f.x), f.y), mix(mix(h3(i + o.xxy), h3(i + o.yxy), f.x), mix(h3(i + o.xyy), h3(i + o.yyy), f.x), f.y), f.z); }').replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n{ vec3 q = inverseTransformDirection(reflect(-geometryViewDir, geometryClearcoatNormal), viewMatrix); clearcoatRadiance = mix(clearcoatRadiance, min(textureCube(liveT, q, fin.z).rgb, vec3(12.)), liveOn); }'); }
   s.uniforms.carSun = carSun; if (own) s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRm.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vRm.y;');
 }; return m; };
@@ -53,7 +53,7 @@ function tint(g, c, rough, metal) { // colour a geometry for the shared material
 }
 const flat = (g, hex, rough = .5, metal = 0) => tint(g, new THREE.Color(hex), rough, metal), one = new THREE.Color(1, 1, 1);
 function split(node) { // -> { paint, glass, ..., trim }
-  const by = {}; let plate; node.traverse(o => { if (!o.isMesh) return; const m = o.material; if (m.name === 'plate') { o.geometry.computeBoundingBox(); plate = o.geometry.boundingBox; } const k = OWN.includes(m.name) ? m.name : 'trim'; (by[k] ||= []).push(k === 'trim' || k === 'caliper' || k === 'spokes' ? tint(o.geometry, m.color, m.roughness, m.metalness) : tint(o.geometry, one, .4, .4)); });
+  const by = {}; let plate; node.traverse(o => { if (!o.isMesh) return; const m = o.material; if (m.name === 'plate') { o.geometry.computeBoundingBox(); plate = o.geometry.boundingBox; } const k = OWN.includes(m.name) ? m.name : 'trim'; (by[k] ||= []).push(k === 'trim' || k === 'caliper' || k === 'spokes' ? k === 'spokes' ? tint(o.geometry, new THREE.Color(.82, .83, .86), .2, 1) : tint(o.geometry, m.color, m.roughness, m.metalness) : tint(o.geometry, one, .4, .4)); });
   const out = Object.fromEntries(Object.entries(by).map(([k, l]) => [k, mergeVertices(mergeGeometries(l))])); Object.defineProperty(out, 'plate', { value: plate }); return out;
 }
 // Above about 30 mph the spokes smear into a see-through disc, as they do on film.
@@ -76,7 +76,7 @@ for (const k of SPORT) { delete SH[k + '_lo'].parts.lens; delete SH[k + '_lo'].p
   SH.cop = { ...S, parts: { ...S.parts, paint: p, trim: mergeGeometries([S.parts.trim.toNonIndexed(), flat(box(1.12, .03, .22, 0, 1.475, .36), 0x0b0b0d)]), red: plain(box(.52, .09, .2, -.28, 1.53, .36)), blue: plain(box(.52, .09, .2, .28, 1.53, .36)) } };
 }
 const flameM = new THREE.MeshBasicMaterial({ color: new THREE.Color(.8, 2.2, 7), transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false });
-const tailBase = std(0x5a0505, .3, 0, { emissive: 0xff1408, emissiveIntensity: .5 }), tlensMat = std(0x7a0808, .05, 0, { transparent: true, opacity: .45, depthWrite: false });
+const tailBase = std(0x5a0505, .3, 0, { emissive: 0xff0410, emissiveIntensity: .5 }), tlensMat = std(0x7a0808, .05, 0, { transparent: true, opacity: .45, depthWrite: false });
 const shell = (type, light) => SH[light ? type + '_lo' : type] || SH[type];
 export const SHELL_LEN = t => shell(t, true).L;
 export function makeCar(type, color, traffic, finish = 'gloss') {

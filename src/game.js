@@ -19,7 +19,7 @@ const speed = v => Math.abs(v) * (set.kmh ? 3.6 : MPH) | 0, unit = () => set.kmh
 
 // ---- renderer ----
 const R = new THREE.WebGLRenderer({ canvas: $('c'), powerPreference: 'high-performance' });
-R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.toneMapping = THREE.ACESFilmicToneMapping;
+R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.toneMapping = THREE.AgXToneMapping;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, .12, 5000), pmrem = new THREE.PMREMGenerator(R);
 const sunL = new THREE.DirectionalLight(0xffffff, 3), hemi = new THREE.HemisphereLight(); scene.add(sunL, sunL.target, hemi);
 sunL.castShadow = true; sunL.shadow.mapSize.set(2048, 2048); Object.assign(sunL.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 420 }); sunL.shadow.bias = -.0004; sunL.shadow.normalBias = .05;
@@ -227,7 +227,7 @@ function place(e, dt) {
   const b = v.body, lat = t ? 0 : e.alat, k = Math.min(1, dt * 9 || 1); b.rotation.z += (clamp(lat * .0042, -.07, .07) - b.rotation.z) * k; b.rotation.x += (clamp((e.along || 0) * .0026, -.035, .025) - b.rotation.x) * k;
   if (e.crash > 0) { e.roll = (e.roll || 0) + e.spin * dt * (e.air ? 1 : .35); if (e.crash < .6) e.roll *= 1 - dt * 6; v.g.rotation.z += e.roll; v.g.rotation.y += e.roll * .35; v.g.position.y += Math.abs(Math.sin(e.roll)) * .9; } else e.roll = 0;
   const fast = Math.abs(e.v) > 13; for (const w of v.wheels) { w.spokes.visible = !fast; w.blur.visible = fast; w.spin.rotation.x -= e.v * dt / .345; if (w.front) w.hub.rotation.y = t ? 0 : -e.delta; }
-  v.mats.tail.emissiveIntensity = (t ? e.brk : e.brk > .05) ? 4.5 : world.T.night ? 1.5 : .35;
+  v.mats.tail.emissiveIntensity = (t ? e.brk : e.brk > .05) ? 4.5 : world.T.night ? 1.5 : .8;
   if (e === me) { v.flame.visible = burn > .05; v.flame.scale.set(1, 1, burn * (.7 + Math.random() * .7)); }
   if (e.type === 'cop') { const on = e.state === 'hunt' || e.state === 'block', f = clock * 7 % 1 < .5; v.mats.red.emissiveIntensity = on && f ? 14 : 0; v.mats.blue.emissiveIntensity = on && !f ? 16 : 0; }
   if (!t && !e.ghost && dt && mode !== 'menu') { // smoke, dust, skids

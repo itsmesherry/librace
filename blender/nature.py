@@ -1,6 +1,5 @@
-# Makes the scenery art. Run: Blender -b -P blender/nature.py -- <outdir>
-# plants.png: 2x2 atlas (fir branch, leaf clump / grass tuft, scrub), near-neutral colour so the game can tint it.
-# Ground, rock, road and skies are photo scans: see scans.py.
+# Makes the tyre-smoke art. Run: Blender -b -P blender/nature.py -- <outdir>
+# Ground, rock, road and skies are photo scans (scans.py), and so are the plants (plants.py).
 import bpy, sys, math, random, os, numpy as np
 from mathutils import Vector, Matrix
 OUT = sys.argv[sys.argv.index('--') + 1]; TMP = bpy.app.tempdir
@@ -22,62 +21,3 @@ for q in range(4):
     sm[r0:r0 + H, c0:c0 + H, 0] = d; sm[r0:r0 + H, c0:c0 + H, 1] = .5 - .5 * dx / l; sm[r0:r0 + H, c0:c0 + H, 2] = .5 - .5 * dy / l
 im = bpy.data.images.new('smoke', N, N); im.colorspace_settings.name = 'Non-Color'; im.pixels.foreach_set(sm.ravel()); im.scale(512, 512); im.filepath_raw = f'{OUT}/smoke.png'; im.file_format = 'PNG'; im.save(); print('TEX smoke')
 
-# ---- plant cards ----
-bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; random.seed(8); U = random.uniform
-class Mesh:
-    def __init__(s): s.v, s.f, s.c = [], [], []
-    def add(s, pts, faces, col): b = len(s.v); s.v += pts; s.f += [tuple(b + i for i in f) for f in faces]; s.c += [col] * len(pts)
-    def blade(s, p, d, up, L, w, col, bend=0, seg=1):  # tapered strip along d
-        side = d.cross(up).normalized() * w; pts, fs = [], []
-        for i in range(seg + 1):
-            t = i / seg; q = p + d * L * t + up * bend * L * t * t; k = (1 - t) ** .6 if seg > 1 else (1 if i == 0 else .35); pts += [q - side * k, q + side * k]
-        s.add(pts, [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(seg)], col)
-    def leaf(s, p, d, up, L, w, col):
-        side = d.cross(up).normalized() * w; m = p + d * L * .45 - up * w * .25; s.add([p, m - side + up * w * .3, m, m + side + up * w * .3, p + d * L], [(0, 1, 2), (0, 2, 3), (1, 4, 2), (2, 4, 3)], col)
-    def obj(s):
-        me = bpy.data.meshes.new('m'); me.from_pydata(s.v, [], s.f); a = me.color_attributes.new('c', 'FLOAT_COLOR', 'POINT'); a.data.foreach_set('color', [x for c in s.c for x in (*c, 1)]); m = bpy.data.materials.new('m'); m.use_nodes = True; nt = m.node_tree; b = nt.nodes['Principled BSDF']; at = nt.nodes.new('ShaderNodeVertexColor'); at.layer_name = 'c'; nt.links.new(at.outputs[0], b.inputs['Base Color']); b.inputs['Roughness'].default_value = .6; me.materials.append(m); o = bpy.data.objects.new('m', me); sc.collection.objects.link(o); return o
-def green(v=.25, base=(.50, .60, .34)): k = U(1 - v, 1 + v); y = U(0, .12); return (base[0] * k + y, base[1] * k + y * .6, base[2] * k)
-def unit(): 
-    while 1:
-        v = Vector((U(-1, 1), U(-1, 1), U(-1, 1)))
-        if .1 < v.length < 1: return v.normalized()
-wood = (.20, .14, .10); Z = Vector((0, 0, 1)); Y = Vector((0, 1, 0))
-def fir():
-    m = Mesh(); p0 = Vector((0, -.94, 0))
-    def twig(p, d, L, dens):
-        m.blade(p, d, Z, L, .010 if L > 1 else .006, wood); n = int(L * dens)
-        for i in range(n):
-            t = i / n; q = p + d * L * t
-            for s in (-1, 1): nd = (d * U(.5, .8) + d.cross(Z) * s * U(.6, .9) + Z * U(-.2, .45)).normalized(); m.blade(q, nd, Z, U(.055, .08) * (1.1 - .5 * t), .0052, green(.3, (.42, .56, .36)))
-    twig(p0, Y, 1.86, 85)
-    for i in range(15):
-        t = .10 + i / 15 * .84
-        for s in (-1, 1): L = (1 - t) ** .8 * .92 + .07; twig(p0 + Y * 1.86 * (t + U(-.02, .02)), (Y * U(.7, .95) + Vector((s, 0, U(-.12, .12)))).normalized(), L * U(.8, 1.05), 85)
-        if i < 10:
-            for s in (-1, 1):
-                L = ((1 - t) ** .8 * .92); b = p0 + Y * 1.86 * t + (Y * .8 + Vector((s, 0, 0))).normalized() * L * .4
-                for e in (0, .35): twig(b + Vector((s * e * L * .5, e * L * .4, 0)), (Y * 1.2 + Vector((s * .25, 0, U(-.1, .2)))).normalized(), L * .34, 90)
-    return m
-def clump(n, L, w, base, sq=1):
-    m = Mesh()
-    for i in range(26): d = unit(); d.z = abs(d.z) * .6; e = Vector((d.x * .75, d.y * .75 * sq, d.z * .6)); m.blade(Vector((0, -.7, -.2)), (e - Vector((0, -.7, -.2))).normalized(), Z, (e - Vector((0, -.7, -.2))).length, .012, wood)
-    for i in range(n):
-        d = unit(); r = U(.25, 1) ** .45 * (.62 + .25 * math.sin(d.x * 5 + 1) * math.sin(d.y * 6)); p = Vector((d.x * r, d.y * r * sq, d.z * r * .8)); q = (d + unit() * .9 + Vector((0, -.25, 0))).normalized(); m.leaf(p, q, (Z + unit() * .7).normalized(), L * U(.7, 1.2), w * U(.8, 1.2), green(.35, base))
-    return m
-def tuft():
-    m = Mesh()
-    for i in range(130):
-        x = U(-.55, .55); d = Vector((x * .5 + U(-.3, .3), 1, U(-.1, .1))).normalized(); m.blade(Vector((x, -.97, U(-.3, .3))), d, Vector((U(-1, 1), -.15, .4)).normalized(), U(.6, 1.7) * (1 - abs(x) * .55), .014, green(.35, (.55, .58, .36)), U(.05, .35), 6)
-    return m
-cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); cam.data.type = 'ORTHO'; cam.data.ortho_scale = 2.08; cam.location = (0, 0, 6); sc.collection.objects.link(cam); sc.camera = cam
-w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[1].default_value = 1.1; w.node_tree.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1)
-sun = bpy.data.objects.new('s', bpy.data.lights.new('s', 'SUN')); sun.data.energy = 1.6; sun.data.angle = .5; sun.rotation_euler = (-.7, .15, 0); sc.collection.objects.link(sun)
-sc.render.engine = 'CYCLES'; sc.cycles.samples = 24; sc.cycles.use_denoising = False; sc.render.film_transparent = True; sc.render.resolution_x = sc.render.resolution_y = 512; sc.view_settings.view_transform = 'Standard'; sc.render.image_settings.color_mode = 'RGBA'
-atlas = np.zeros((N, N, 4), np.float32)
-for q, mk in enumerate((fir, lambda: clump(1500, .15, .038, (.50, .60, .32)), tuft, lambda: clump(2600, .085, .017, (.54, .58, .38), .8))):
-    o = mk().obj(); sc.render.filepath = f'{TMP}p{q}.png'; bpy.ops.render.render(write_still=True); bpy.data.objects.remove(o); im = bpy.data.images.load(sc.render.filepath); a = np.empty(512 * 512 * 4, np.float32); im.pixels.foreach_get(a); a = a.reshape(512, 512, 4)
-    al = a[..., 3:].copy(); mean = (a[..., :3] * al).sum((0, 1)) / al.sum(); acc, wt = a[..., :3] * al, al.copy()  # bleed leaf colour outward so mips have no dark fringe
-    for s in (1, 2, 4, 8): acc = acc + sum(np.roll(acc, r, x) for r in (s, -s) for x in (0, 1)) * .2; wt = wt + sum(np.roll(wt, r, x) for r in (s, -s) for x in (0, 1)) * .2
-    bg = np.where(wt > .004, acc / np.maximum(wt, .004), mean); a[..., :3] = np.where(al > .5, a[..., :3], bg); r, c = (512 if q < 2 else 0), (q % 2) * 512; atlas[r:r + 512, c:c + 512] = a; print('CARD', q, 'cover', round(float(al.mean()), 2), 'mean', mean)
-atlas[0:40, N - 40:] = (.75, .75, .75, 1)  # solid patch for trunks
-im = bpy.data.images.new('plants', N, N, alpha=True); im.alpha_mode = 'STRAIGHT'; im.pixels.foreach_set(atlas.ravel()); im.filepath_raw = f'{OUT}/plants.png'; im.file_format = 'PNG'; im.save()

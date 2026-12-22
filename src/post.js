@@ -14,10 +14,10 @@ export function makePost(R) {
     void main(){ vec2 d=u-.5; float r=length(d*vec2(1.3,1.)), k=sp*smoothstep(.2,.8,r)*.08, j=fract(sin(dot(u,vec2(12.9,78.2))+seed)*43758.5); vec3 a;
       if(k<.001){ a=texture2D(t,u).rgb; vec3 n=texture2D(t,u+vec2(px.x,0.)).rgb, s=texture2D(t,u-vec2(px.x,0.)).rgb, e=texture2D(t,u+vec2(0.,px.y)).rgb, w=texture2D(t,u-vec2(0.,px.y)).rgb, lo=min(a,min(min(n,s),min(e,w))), hi=max(a,max(max(n,s),max(e,w))); a=clamp(a+(a*4.-n-s-e-w)*.14,lo,hi); } else { a=vec3(0.); for(int i=0;i<6;i++) a+=texture2D(t,u-d*k*(float(i)+j)/6.).rgb; a/=6.; }
       a+=texture2D(b,u).rgb*bloom;
-      if(sun.z>0.){ vec2 q=(sun.xy-u)/9.; vec3 g=vec3(0.); for(int i=0;i<8;i++) g+=texture2D(b,u+q*(float(i)+j)).rgb*(1.-float(i)*.1); a+=g*rays*sun.z*.02; }
-      a*=1.-.4*smoothstep(.45,1.05,r); a+=nos*vec3(.02,.09,.2)*smoothstep(.35,.9,r); gl_FragColor=vec4(a*tint,1.);
-      #include <tonemapping_fragment>
-      gl_FragColor.rgb=mix(vec3(dot(gl_FragColor.rgb,vec3(.2126,.7152,.0722))),gl_FragColor.rgb,sat); gl_FragColor.rgb=clamp(gl_FragColor.rgb,0.,1.); gl_FragColor.rgb=mix(gl_FragColor.rgb,gl_FragColor.rgb*gl_FragColor.rgb*(3.-2.*gl_FragColor.rgb),.22)+(j-.5)*.005;
+      if(sun.z>0.){ vec2 q=(sun.xy-u)/9.; vec3 g=vec3(0.); for(int i=0;i<8;i++) g+=texture2D(b,u+q*(float(i)+j)).rgb*(1.-float(i)*.1); a+=g*rays*sun.z*.006; }
+      a*=1.22; a*=1.-.26*smoothstep(.45,1.05,r); a+=nos*vec3(.02,.09,.2)*smoothstep(.35,.9,r); gl_FragColor=vec4(a*tint,1.);
+      gl_FragColor.rgb=mix(AgXToneMapping(gl_FragColor.rgb),NeutralToneMapping(gl_FragColor.rgb),.45); // film-like highlights, but red paint stays red
+      gl_FragColor.rgb=mix(vec3(dot(gl_FragColor.rgb,vec3(.2126,.7152,.0722))),gl_FragColor.rgb,sat); gl_FragColor.rgb=clamp(gl_FragColor.rgb,0.,1.); gl_FragColor.rgb=mix(gl_FragColor.rgb,gl_FragColor.rgb*gl_FragColor.rgb*(3.-2.*gl_FragColor.rgb),.45)+(j-.5)*.005;
       #include <colorspace_fragment>
     }`, { toneMapped: true });
   return {

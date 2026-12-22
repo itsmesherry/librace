@@ -339,7 +339,7 @@ def shell(key, S, level):
     for g in r['geom']:
         if isinstance(g, bmesh.types.BMFace): g.material_index = black
     kind = {'P': 0, 'B': 1, 'g': 2, 'I': 3, 'L': 4, 'T': 4}
-    for f in bm.faces: f.material_index = kind[names[f.material_index][0]]
+    for f in bm.faces: n = names[f.material_index]; f.material_index = 1 if n == 'P:belt' and not S.get('plain') else kind[n[0]]  # gloss-black window surround
     o = obj('body', bm, None); order = ['paint', 'black', 'gap', 'grille', 'bucket']
     for m in order: o.data.materials.append(mat(m))
     parts['body'] = [sharp(o, 38)]; return parts
@@ -388,6 +388,13 @@ def extras(key, S, o):  # what makes each car itself
     st = S['st']; ty = st[-1][0]; tr = st[-1][2]
     if S.get('plain'): return
     zt = (tr[4][1] + tr[3][1]) / 2; o.append(text({'halcyon': 'HALCYON', 'solenne': 'SOLENNE', 'ibex': 'IBEX', 'corvid': 'CORVID R', 'aurelian': 'AURELIAN'}[key], 'chrome', .075 if key != 'ibex' else .10, (0, ty - .068, zt if key == 'ibex' else (tr[4][1] + tr[5][1]) / 2 - .012), (math.pi / 2, 0, 0)))
+    rr = st[0][2]; hi, lo = rr[3][1] - .035, rr[2][1] - .06; face = lambda x, z: S['skin'].ray_cast(Vector((x, 5, z)), Vector((0, -1, 0)))[0]
+    for s in (1, -1):  # blades across the outer intakes, following the bodywork
+        for q in range(0 if LO or key == 'corvid' else 4):
+            z = lo + (hi - lo) * (q + .7) / 4.4; p = [face(s * x, z) for x in (.53, .60, .67, .74)]
+            if all(p) and max(a.y - b.y for a, b in zip(p, p[1:])) < .09: o.append(loft('blade', 'black', [[(v.x, v.y + a, z + b) for a, b in ((.022, 0), (.004, .007), (-.02, 0), (.004, -.007))] for v in p]))
+    by = st[0][0] - .16; z, rx, ry = drop(S, 0, by)  # enamel badge on the nose
+    for m, r, h in (('chrome', .036, .006), ('caliper', .029, .0075)): q = lathe('badge', m, [(-.004, r), (h - .002, r), (h, r * .93), (h, .0001)], 28, 'x'); q.data.transform(Matrix.Translation((0, by, z)) @ Matrix.Rotation(ry, 4, 'X') @ Matrix.Rotation(-math.pi / 2, 4, 'Y')); o.append(q)
     if key in ('halcyon', 'aurelian'):
         for q in range(0 if LO else 4): o.append(box('slat', 'interior', (.86, .012, .008), (0, ty - .018, tr[3][1] + (tr[4][1] - tr[3][1]) * (q + .7) / 4.4), (.3, 0, 0), .002))
         for q in range(0 if LO else 9): o.append(box('slatv', 'interior', (.006, .010, tr[4][1] - tr[3][1]), (-.4 + q * .1, ty - .008, zt), bev=0))
