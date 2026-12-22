@@ -369,7 +369,8 @@ export function buildWorld(st, p, oneWay, mood = 0) {
  vec2 aU=vMapUv*vec2(6.,7.2); vec3 aT=texture2D(tarT,aU).rgb; float aM=texture2D(tarT,vMapUv*vec2(1.3,1.1)).r; float aL=texture2D(tarT,vW*.021).r; diffuseColor.rgb*=(.3+1.4*aT.r)*(.55+.9*aM)*(.62+.76*aL);`, `normal=bump(normal,(aT.gb-.5)*${wet ? '.35' : '1.5'},aU,-vViewPosition);`);
   ribbon([[-ROAD, 0], [-4, 0], [0, 0], [4, 0], [ROAD, 0]], roadM, 0, n - 1, { us: [0, .5 - 4 / 16.8, .5, .5 + 4 / 16.8, 1] });
   const skip = i => tun[i];
-  if (city) for (const s of [-1, 1]) { const q = [[s * (WALL + .35), -.4], [s * (WALL + .3), .85], [s * (WALL + .1), .9], [s * (WALL - .02), .3], [s * (WALL - .15), 0]]; ribbon(q, std({ color: 0x74767e, roughness: .8, side: THREE.DoubleSide }), 0, n - 1); ribbon([[s * (WALL + .09), .92], [s * (WALL + .09), 1.0]], std({ color: 0, emissive: s > 0 ? 0x18c8ff : 0xff2a7a, emissiveIntensity: 1.5, side: THREE.DoubleSide }), 0, n - 1); }
+  const barrier = s => [[s * (WALL + .35), -.4], [s * (WALL + .3), .85], [s * (WALL + .1), .9], [s * (WALL - .02), .3], [s * (WALL - .15), 0]]; if (tunnels.length) { const m = std({ color: 0x8b8a86, roughness: .85, side: THREE.DoubleSide }); for (const s of [-1, 1]) ribbon(barrier(s), m, 0, n - 1, { skip: i => !tun[i] }); } // the car stops at WALL in a tunnel too: show what it stops against
+  if (city) for (const s of [-1, 1]) { ribbon(barrier(s), std({ color: 0x74767e, roughness: .8, side: THREE.DoubleSide }), 0, n - 1); ribbon([[s * (WALL + .09), .92], [s * (WALL + .09), 1.0]], std({ color: 0, emissive: s > 0 ? 0x18c8ff : 0xff2a7a, emissiveIntensity: 1.5, side: THREE.DoubleSide }), 0, n - 1); }
   else { const mat = std({ color: 0xaab0b6, roughness: .42, metalness: .75, side: THREE.DoubleSide }); for (const s of [-1, 1]) ribbon([.45, .52, .58, .64, .7, .76].map((y, i) => [s * (WALL + [.02, -.06, .02, .02, -.06, .02][i]), y]), mat, 0, n - 1, { skip, cast: true }); }
 
   // ---- instanced props ----
