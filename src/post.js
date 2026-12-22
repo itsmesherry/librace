@@ -9,20 +9,20 @@ export function makePost(R) {
   const rt = new THREE.WebGLRenderTarget(4, 4, { ...HDR, depthBuffer: true, samples: 4 }), mip = Array.from({ length: L }, () => new THREE.WebGLRenderTarget(4, 4, HDR));
   const down = pass({ t: { value: null }, px: { value: new THREE.Vector2() }, th: { value: 0 } }, 'uniform sampler2D t; uniform vec2 px; uniform float th; vec3 s(vec2 o){ vec3 c=min(texture2D(t,u+o*px).rgb,vec3(14.)); return th>0.? c*smoothstep(th*.75,th*1.5,max(c.r,max(c.g,c.b))) : c; } void main(){ gl_FragColor=vec4((s(vec2(-1,-1))+s(vec2(1,-1))+s(vec2(-1,1))+s(vec2(1,1)))*.25,1.); }');
   const up = pass({ t: { value: null }, px: { value: new THREE.Vector2() } }, 'uniform sampler2D t; uniform vec2 px; void main(){ vec3 c=texture2D(t,u).rgb*4.; c+=(texture2D(t,u+px*vec2(1,0)).rgb+texture2D(t,u-px*vec2(1,0)).rgb+texture2D(t,u+px*vec2(0,1)).rgb+texture2D(t,u-px*vec2(0,1)).rgb)*2.; c+=texture2D(t,u+px).rgb+texture2D(t,u-px).rgb+texture2D(t,u+px*vec2(1,-1)).rgb+texture2D(t,u+px*vec2(-1,1)).rgb; gl_FragColor=vec4(c/16.,1.); }', { blending: THREE.AdditiveBlending, transparent: true });
-  const U = { t: { value: rt.texture }, b: { value: mip[0].texture }, bloom: { value: .1 }, sp: { value: 0 }, sun: { value: new THREE.Vector3() }, rays: { value: 0 }, nos: { value: 0 }, seed: { value: 0 }, tint: { value: new THREE.Vector3(1, 1, 1) }, sat: { value: 1.12 } };
-  const out = pass(U, `uniform sampler2D t,b; uniform float bloom,sp,rays,nos,seed,sat; uniform vec3 sun,tint;
+  const U = { t: { value: rt.texture }, b: { value: mip[0].texture }, bloom: { value: .1 }, sp: { value: 0 }, sun: { value: new THREE.Vector3() }, rays: { value: 0 }, nos: { value: 0 }, seed: { value: 0 }, tint: { value: new THREE.Vector3(1, 1, 1) }, sat: { value: 1.12 }, px: { value: new THREE.Vector2() } };
+  const out = pass(U, `uniform sampler2D t,b; uniform float bloom,sp,rays,nos,seed,sat; uniform vec3 sun,tint; uniform vec2 px;
     void main(){ vec2 d=u-.5; float r=length(d*vec2(1.3,1.)), k=sp*smoothstep(.2,.8,r)*.08, j=fract(sin(dot(u,vec2(12.9,78.2))+seed)*43758.5); vec3 a;
-      if(k<.001) a=texture2D(t,u).rgb; else { a=vec3(0.); for(int i=0;i<6;i++) a+=texture2D(t,u-d*k*(float(i)+j)/6.).rgb; a/=6.; }
+      if(k<.001){ a=texture2D(t,u).rgb; vec3 n=texture2D(t,u+vec2(px.x,0.)).rgb, s=texture2D(t,u-vec2(px.x,0.)).rgb, e=texture2D(t,u+vec2(0.,px.y)).rgb, w=texture2D(t,u-vec2(0.,px.y)).rgb, lo=min(a,min(min(n,s),min(e,w))), hi=max(a,max(max(n,s),max(e,w))); a=clamp(a+(a*4.-n-s-e-w)*.14,lo,hi); } else { a=vec3(0.); for(int i=0;i<6;i++) a+=texture2D(t,u-d*k*(float(i)+j)/6.).rgb; a/=6.; }
       a+=texture2D(b,u).rgb*bloom;
       if(sun.z>0.){ vec2 q=(sun.xy-u)/9.; vec3 g=vec3(0.); for(int i=0;i<8;i++) g+=texture2D(b,u+q*(float(i)+j)).rgb*(1.-float(i)*.1); a+=g*rays*sun.z*.02; }
       a*=1.-.4*smoothstep(.45,1.05,r); a+=nos*vec3(.02,.09,.2)*smoothstep(.35,.9,r); gl_FragColor=vec4(a*tint,1.);
       #include <tonemapping_fragment>
-      gl_FragColor.rgb=mix(vec3(dot(gl_FragColor.rgb,vec3(.2126,.7152,.0722))),gl_FragColor.rgb,sat); gl_FragColor.rgb=clamp(gl_FragColor.rgb,0.,1.); gl_FragColor.rgb=mix(gl_FragColor.rgb,gl_FragColor.rgb*gl_FragColor.rgb*(3.-2.*gl_FragColor.rgb),.22)+(j-.5)*.002;
+      gl_FragColor.rgb=mix(vec3(dot(gl_FragColor.rgb,vec3(.2126,.7152,.0722))),gl_FragColor.rgb,sat); gl_FragColor.rgb=clamp(gl_FragColor.rgb,0.,1.); gl_FragColor.rgb=mix(gl_FragColor.rgb,gl_FragColor.rgb*gl_FragColor.rgb*(3.-2.*gl_FragColor.rgb),.22)+(j-.5)*.005;
       #include <colorspace_fragment>
     }`, { toneMapped: true });
   return {
     U, rt,
-    setSize(w, h) { rt.setSize(w, h); mip.forEach((m, i) => m.setSize(Math.max(2, w >> i + 2), Math.max(2, h >> i + 2))); },
+    setSize(w, h) { rt.setSize(w, h); U.px.value.set(1 / w, 1 / h); mip.forEach((m, i) => m.setSize(Math.max(2, w >> i + 2), Math.max(2, h >> i + 2))); },
     render(scene, cam) {
       R.setRenderTarget(rt); R.render(scene, cam); const auto = R.autoClear; R.autoClear = false;
       let src = rt; for (let i = 0; i < L; i++) { const m = down.material.uniforms; m.t.value = src.texture; m.px.value.set(1 / src.width, 1 / src.height); m.th.value = i ? 0 : 1; R.setRenderTarget(mip[i]); down.render(R); src = mip[i]; }
