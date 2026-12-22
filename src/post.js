@@ -1,0 +1,33 @@
+// Lean HDR post chain: MSAA scene -> small bloom pyramid -> ONE full-res pass (motion blur, bloom, sun rays, grade, tone map).
+// The stock EffectComposer chain cost 3-4 full-res passes on 64-bit targets; this uses 32-bit HDR and one.
+import * as THREE from 'three';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+const HDR = { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, depthBuffer: false };
+const vert = 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }', L = 5;
+const pass = (uniforms, frag, o = {}) => new FullScreenQuad(new THREE.ShaderMaterial({ uniforms, vertexShader: vert, fragmentShader: 'varying vec2 u; ' + frag, depthTest: false, depthWrite: false, toneMapped: false, ...o }));
+export function makePost(R) {
+  const rt = new THREE.WebGLRenderTarget(4, 4, { ...HDR, depthBuffer: true, samples: 4 }), mip = Array.from({ length: L }, () => new THREE.WebGLRenderTarget(4, 4, HDR));
+  const down = pass({ t: { value: null }, px: { value: new THREE.Vector2() }, th: { value: 0 } }, 'uniform sampler2D t; uniform vec2 px; uniform float th; vec3 s(vec2 o){ vec3 c=min(texture2D(t,u+o*px).rgb,vec3(14.)); return th>0.? c*smoothstep(th*.75,th*1.5,max(c.r,max(c.g,c.b))) : c; } void main(){ gl_FragColor=vec4((s(vec2(-1,-1))+s(vec2(1,-1))+s(vec2(-1,1))+s(vec2(1,1)))*.25,1.); }');
+  const up = pass({ t: { value: null }, px: { value: new THREE.Vector2() } }, 'uniform sampler2D t; uniform vec2 px; void main(){ vec3 c=texture2D(t,u).rgb*4.; c+=(texture2D(t,u+px*vec2(1,0)).rgb+texture2D(t,u-px*vec2(1,0)).rgb+texture2D(t,u+px*vec2(0,1)).rgb+texture2D(t,u-px*vec2(0,1)).rgb)*2.; c+=texture2D(t,u+px).rgb+texture2D(t,u-px).rgb+texture2D(t,u+px*vec2(1,-1)).rgb+texture2D(t,u+px*vec2(-1,1)).rgb; gl_FragColor=vec4(c/16.,1.); }', { blending: THREE.AdditiveBlending, transparent: true });
+  const U = { t: { value: rt.texture }, b: { value: mip[0].texture }, bloom: { value: .1 }, sp: { value: 0 }, sun: { value: new THREE.Vector3() }, rays: { value: 0 }, nos: { value: 0 }, seed: { value: 0 }, tint: { value: new THREE.Vector3(1, 1, 1) }, sat: { value: 1.12 } };
+  const out = pass(U, `uniform sampler2D t,b; uniform float bloom,sp,rays,nos,seed,sat; uniform vec3 sun,tint;
+    void main(){ vec2 d=u-.5; float r=length(d*vec2(1.3,1.)), k=sp*smoothstep(.2,.8,r)*.08, j=fract(sin(dot(u,vec2(12.9,78.2))+seed)*43758.5); vec3 a;
+      if(k<.001) a=texture2D(t,u).rgb; else { a=vec3(0.); for(int i=0;i<6;i++) a+=texture2D(t,u-d*k*(float(i)+j)/6.).rgb; a/=6.; }
+      a+=texture2D(b,u).rgb*bloom;
+      if(sun.z>0.){ vec2 q=(sun.xy-u)/9.; vec3 g=vec3(0.); for(int i=0;i<8;i++) g+=texture2D(b,u+q*(float(i)+j)).rgb*(1.-float(i)*.1); a+=g*rays*sun.z*.02; }
+      a*=1.-.4*smoothstep(.45,1.05,r); a+=nos*vec3(.02,.09,.2)*smoothstep(.35,.9,r); gl_FragColor=vec4(a*tint,1.);
+      #include <tonemapping_fragment>
+      gl_FragColor.rgb=mix(vec3(dot(gl_FragColor.rgb,vec3(.2126,.7152,.0722))),gl_FragColor.rgb,sat); gl_FragColor.rgb=clamp(gl_FragColor.rgb,0.,1.); gl_FragColor.rgb=mix(gl_FragColor.rgb,gl_FragColor.rgb*gl_FragColor.rgb*(3.-2.*gl_FragColor.rgb),.22)+(j-.5)*.002;
+      #include <colorspace_fragment>
+    }`, { toneMapped: true });
+  return {
+    U, rt,
+    setSize(w, h) { rt.setSize(w, h); mip.forEach((m, i) => m.setSize(Math.max(2, w >> i + 2), Math.max(2, h >> i + 2))); },
+    render(scene, cam) {
+      R.setRenderTarget(rt); R.render(scene, cam); const auto = R.autoClear; R.autoClear = false;
+      let src = rt; for (let i = 0; i < L; i++) { const m = down.material.uniforms; m.t.value = src.texture; m.px.value.set(1 / src.width, 1 / src.height); m.th.value = i ? 0 : 1; R.setRenderTarget(mip[i]); down.render(R); src = mip[i]; }
+      for (let i = L - 1; i > 0; i--) { up.material.uniforms.t.value = mip[i].texture; up.material.uniforms.px.value.set(1 / mip[i].width, 1 / mip[i].height); R.setRenderTarget(mip[i - 1]); up.render(R); }
+      R.setRenderTarget(null); out.render(R); R.autoClear = auto;
+    },
+  };
+}

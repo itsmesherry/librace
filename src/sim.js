@@ -1,0 +1,211 @@
+// Pure simulation: road generation + driving physics. No rendering, so `node test.js` can drive it.
+// Cars live in road space: s = metres along the road, d = metres right of the centre line.
+// Handling model: front and rear axles each have a slip angle and a tyre curve that peaks at PEAK, then fades to ~80%.
+// The driver steers a *front slip target*, not a wheel angle: full lock = peak grip at any speed, and with the
+// wheel centred the fronts follow the direction of travel, so slides countersteer themselves.
+export const PEAK = .085, AERO = 6e-5, FA = 1.25, RA = 1.3; // rad, downforce per (m/s)^2, axle distances
+const tyre = a => Math.sin(1.4 * Math.atan(2.08 * a / PEAK));
+const untyre = u => Math.tan(Math.asin(clamp(u, -.98, .98)) / 1.4) / 2.08;
+export const STEP = 5, ROAD = 8.4, WALL = 9.9, LANE = [1.8, 5.3];
+export const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+export function rng(a) {
+  return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+const hash = (x, y) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+export function noise(x, y = 0) {
+  const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j;
+  u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+  return lerp(lerp(hash(i, j), hash(i + 1, j), u), lerp(hash(i, j + 1), hash(i + 1, j + 1), u), v);
+}
+export const fbm = (x, y, o = 4) => { let a = .5, r = 0; while (o--) { r += a * noise(x, y); x = x * 2.03 + 17; y = y * 2.03 + 31; a *= .5; } return r; };
+
+export function buildPath(st) {
+  const R = rng(st.seed), n = Math.ceil(st.length / STEP) + 1;
+  const h = new Float64Array(n), k = new Float64Array(n), x = new Float64Array(n), y = new Float64Array(n), z = new Float64Array(n), bank = new Float64Array(n);
+  let i = 1, cur = 0, straight = 200;
+  while (i < n) {
+    for (let e = Math.min(n, i + Math.round(straight / STEP)); i < e; i++) h[i] = cur;
+    // Heading stays within +-55 deg of north, so the road can never cross itself.
+    const target = (cur > 0 ? -1 : 1) * R() * (R() < .3 ? -.5 : 1) * .95, dh = target - cur;
+    const rad = lerp(st.R[0], st.R[1], R() ** 1.6), m = Math.max(4, Math.round(1.5 * Math.abs(dh) * rad / STEP));
+    for (let j = 1; j <= m && i < n; j++, i++) h[i] = cur + dh * smooth(0, 1, j / m);
+    cur = h[i - 1]; straight = lerp(st.straight[0], st.straight[1], R());
+  }
+  for (i = 0; i < n; i++) {
+    const s = i * STEP;
+    if (i) { const a = (h[i] + h[i - 1]) / 2; x[i] = x[i - 1] + Math.sin(a) * STEP; z[i] = z[i - 1] - Math.cos(a) * STEP; }
+    k[i] = (h[Math.min(n - 1, i + 1)] - h[Math.max(0, i - 1)]) / (2 * STEP);
+    y[i] = st.base + st.climb * Math.sin(Math.PI * s / st.length) ** 2 + st.hills[0] * (noise(s / 420, st.seed) - .5) * 2 + st.hills[1] * (noise(s / 130, st.seed + 9) - .5) * 2 * smooth(0, 300, s);
+  }
+  for (i = 0; i < n; i++) { let a = 0, c = 0; for (let j = -4; j <= 4; j++) if (k[i + j] !== undefined) { a += k[i + j]; c++; } bank[i] = clamp(a / c * 7, -.09, .09); }
+  return { n, h, k, x, y, z, bank, length: (n - 1) * STEP, finish: (n - 1) * STEP - 350 };
+}
+export function at(arr, s) { const f = clamp(s / STEP, 0, arr.length - 1.001), i = f | 0; return lerp(arr[i], arr[i + 1], f - i); }
+// Catmull-Rom height: linear rows would make the car hop at every seam.
+export function height(p, s, d) {
+  const f = clamp(s / STEP, 1, p.n - 3), i = f | 0, t = f - i, y = p.y, a = y[i - 1], b = y[i], c = y[i + 1], e = y[i + 2];
+  return b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - e + t * (3 * (b - c) + e - a))) - d * at(p.bank, s);
+}
+export function sample(p, s, d, o = {}) {
+  const h = at(p.h, s); o.h = h; o.k = at(p.k, s); o.bank = at(p.bank, s);
+  o.x = at(p.x, s) + Math.cos(h) * d; o.z = at(p.z, s) + Math.sin(h) * d; o.y = height(p, s, d);
+  o.slope = (height(p, s + 1.5, 0) - height(p, s - 1.5, 0)) / 3; return o;
+}
+export function curveSpeed(p, s, v, grip) {
+  let best = 200;
+  for (let q = 0, end = 30 + v * v / 15; q < end; q += STEP) { const k = Math.abs(at(p.k, s + q)); const q2 = k - grip * AERO; if (q2 > 1e-5) best = Math.min(best, Math.sqrt(grip / q2 + 2 * 9 * q)); }
+  return best;
+}
+
+export const IDLE = .13;
+export function newCar(spec, s, d) {
+  return { spec, s, d, v: 0, psi: 0, phi: 0, steer: 0, delta: 0, skid: 0, yaw: 0, gear: 1, rpm: IDLE, shift: 0, y: null, vy: 0, air: false, alat: 0, along: 0, slip: 0, crash: 0, spin: 0, auto: true, L: spec.L || 4.5, W: 1.9, ev: [], thr: 0, brk: 0 };
+}
+export function crash(c, power) { if (c.crash > 0) return; c.crash = 2.6; c.spin = (c.d > 0 ? 1 : -1) * (5 + power * .1); c.vy = 4 + power * .06; c.air = true; c.ev.push(['crash', power]); }
+export function stepCar(c, inp, p, dt) {
+  if (!(dt > 0)) return; // duplicate frame timestamps happen; acceleration divides by dt
+  const sp = c.spec, k = at(p.k, c.s), g = sp.gears, off = Math.abs(c.d) > ROAD - .4;
+  const v0 = c.v;
+  let thr = clamp(inp.thr, 0, 1), brk = clamp(inp.brk, 0, 1); const hb = !!inp.hand;
+  const wrecked = c.crash > 0;
+  if (wrecked) {
+    thr = 0; brk = 0; c.crash = Math.max(0, c.crash - dt); c.v *= Math.exp(-dt * (c.air ? .35 : 1.5)); c.phi *= Math.exp(-dt * 2);
+    if (c.crash <= 0) { c.v = Math.min(c.v, 6); c.psi = c.phi = c.yaw = 0; c.d = clamp(c.d, -6, 6); c.gear = 1; c.ev.push(['reset']); }
+  }
+  // drivetrain
+  const av = Math.abs(c.v);
+  c.shift = Math.max(0, c.shift - dt);
+  if (c.auto && !c.shift && c.v > 0) {
+    if (c.rpm > .965 && c.gear < g.length) { c.gear++; c.shift = .16; }
+    else if (c.gear > 1 && av / g[c.gear - 2] < (thr > .8 ? .8 : .55)) { c.gear--; c.shift = .1; }
+  }
+  const want = Math.max(IDLE + (av < 4 ? thr * .35 : 0), av / g[c.gear - 1]);
+  c.rpm += (Math.min(want, 1.03) - c.rpm) * Math.min(1, dt * 14);
+  const tq = av / g[c.gear - 1] > 1 ? 0 : 1 - ((c.rpm - .7) / .85) ** 2;
+  const topA = sp.accel * g[0] / g[g.length - 1] * .88, cd = topA / sp.vmax ** 2;
+  let a = 0;
+  const reverse = c.v < .5 && brk > 0 && !thr;
+  if (!c.air) {
+    if (!c.shift) a += thr * sp.accel * tq * g[0] / g[c.gear - 1] * (c.boost || 1);
+    if (reverse) a -= c.v > -8 ? 5 * brk : 0; else a -= Math.sign(c.v) * brk * sp.brake;
+    if (hb) a -= Math.sign(c.v) * 4;
+    a -= Math.sign(c.v) * (.25 + (thr ? 0 : .9 * c.rpm) + (off ? .5 + av * .03 : 0));
+    a -= 9.81 * (height(p, c.s + 1, c.d) - height(p, c.s - 1, c.d)) / 2 * .6;
+  }
+  a -= cd * c.v * av;
+  const nv = c.v + a * dt;
+  c.v = !thr && !reverse && Math.sign(nv) !== Math.sign(c.v) ? 0 : nv;
+  if (!wrecked) {
+    const v = Math.abs(c.v), fwd = c.v < 0 ? -1 : 1, G = sp.grip * (1 + v * v * AERO) * (off ? .92 : 1), beta = c.psi - c.phi;
+    const vx = Math.max(v * Math.cos(beta), 1), vy = -v * Math.sin(beta), front = Math.atan((vy + FA * c.yaw) / vx), rear = Math.atan((vy - RA * c.yaw) / vx);
+    const slide = clamp(Math.abs(beta) * 2, 0, 1), counter = c.steer * beta < 0 ? 1 + slide : 1; // wider range when catching a slide
+    const lock = clamp(front + c.steer * PEAK * counter + c.steer * clamp(1 - v / 14, 0, 1) * .5, -.62, .62);
+    c.delta += (lock - c.delta) * Math.min(1, dt * 30);
+    if (c.air) { c.alat = 0; c.skid = 0; c.psi += c.yaw * dt; }
+    else {
+      const af = c.delta - front, ar = -rear, load = clamp(c.along * .010, -.14, .1); // weight shifts to the nose under braking
+      const drive = clamp(Math.abs(a) / G, 0, .9), rg = G * (1.09 + load) * (hb ? .6 : Math.sqrt(1 - drive * drive * (brk ? .25 : .45)));
+      const Ff = G * (1 - load) * tyre(af) / 2, Fr = rg * tyre(ar) / 2, ay = Ff * Math.cos(c.delta) + Fr;
+      let yawA = (FA * Ff - RA * Fr) / 1.35;
+// Stability control: a spring on slide angle plus a damper on yaw. Spring alone snaps back into the opposite spin.
+      const free = hb ? .38 : inp.help ? .1 : .2, over = Math.max(0, Math.abs(beta) - free), sliding = smooth(.05, .25, Math.abs(beta));
+      yawA -= Math.sign(beta) * over * (hb ? 45 : inp.help ? 20 : 9) + (c.yaw - ay / Math.max(v, 8)) * sliding * (hb ? 4 : 13);
+      const roll = smooth(4, 11, v), kin = c.v * Math.tan(c.delta) / (FA + RA); // tyres stop making sense near standstill: roll without slip
+      c.yaw = lerp(kin, c.yaw + yawA * dt, roll); c.psi += c.yaw * dt;
+      if (v > 1) c.phi += (ay * Math.cos(beta)) / v * dt * roll;
+      c.phi = lerp(c.psi, c.phi, smooth(3, 9, v)); c.v -= fwd * (Math.abs(Ff * Math.sin(c.delta)) * .5 + Math.max(0, ay * Math.sin(beta)) * .55) * dt * roll;
+      c.alat = lerp(c.v * c.yaw, ay, roll); c.skid = roll * Math.max(0, Math.max(Math.abs(af), Math.abs(ar)) / PEAK - 1.12);
+    }
+    c.psi = c.phi + clamp(c.psi - c.phi, -.95, .95); c.slip = c.psi - c.phi;
+  } else { c.skid = 0; c.yaw = 0; }
+  // integrate in the curved road frame
+  const ds = c.v * Math.cos(c.phi) / (1 - c.d * k) * dt;
+  c.s = clamp(c.s + ds, 10, p.length - 20); c.d += c.v * Math.sin(c.phi) * dt;
+  c.phi -= k * ds; c.psi -= k * ds;
+  c.phi = clamp(c.phi, -1.35, 1.35); c.psi = clamp(c.psi, -1.6, 1.6);
+  const lim = WALL - .95; c.scrape = false;
+  if (Math.abs(c.d) > lim) {
+    const sd = Math.sign(c.d), hit = c.v * Math.sin(c.phi) * sd; c.d = sd * lim;
+    if (hit > 0) {
+      c.scrape = true; if (hit > 2.5) c.ev.push(['wall', hit]);
+      if (hit > 21) crash(c, hit);
+      // Glance off: point along the rail, keep any rotation already heading away from it, and let steering away peel the nose off at once.
+      const away = Math.max(0, -c.steer * sd); c.phi = -sd * Math.max(Math.min(.12, Math.abs(c.phi) * .25), away * .08);
+      if (c.psi * sd > c.phi * sd) c.psi = c.phi; if (c.yaw * sd > 0) c.yaw = 0;
+      c.v *= 1 - Math.min(.55, hit * .018);
+    }
+    c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 5 * dt);
+  }
+  // vertical
+  const gy = height(p, c.s, c.d); if (c.y === null) c.y = gy;
+  c.vy -= 12 * dt; const ny = c.y + c.vy * dt;
+  if (ny <= gy + .004) {
+    const gv = clamp((gy - (c.gy ?? gy)) / dt, -30, 30), land = gv - c.vy;
+    if (c.air && land > 1.5) c.ev.push(['land', land]);
+    c.air = false; c.y = gy; c.vy = wrecked && land > 2 ? gv + land * .35 : gv;
+  } else { c.y = ny; c.air = ny - gy > .06; }
+  c.gy = gy; c.thr = thr; c.brk = reverse ? 0 : brk; c.hand = hb; c.along = (c.v - v0) / dt; c.off = off;
+}
+// Keyboard filter: keys ramp in more gently at speed, but always release and reverse quickly.
+export const TUNE = { slow: 6.5, fast: 4.5, back: 11, centre: 1.4, follow: .35 };
+export function steerTo(c, x, dt) { const rate = Math.abs(x) < Math.abs(c.steer) || x * c.steer < 0 ? TUNE.back : lerp(TUNE.slow, TUNE.fast, smooth(20, 70, Math.abs(c.v))); c.steer += clamp(x - c.steer, -rate * dt, rate * dt); }
+
+// One driver for the rival, the cops, the finish-line autopilot and the tests.
+export function autopilot(c, p, dt, targetD, vmax = 200, skill = 1) {
+  const v = Math.max(c.v, 3), look = c.s + v * .22, grip = c.spec.grip;
+  const kk = at(p.k, look), ag = grip * (1 + v * v * AERO);
+  const aim = clamp((targetD - c.d) * clamp(2.2 / v, .02, .12), -.2, .2), rate = kk * v + (aim - c.phi) * 2.4;
+  c.steer = clamp(untyre(rate * v / ag) + (rate - c.yaw) * 1.1, -1, 1);
+  const vt = Math.min(vmax, curveSpeed(p, c.s, v, grip * .82 * skill)), e = vt - c.v;
+  stepCar(c, { thr: e > 0 ? clamp(e * .5, .1, 1) : 0, brk: e < -1 ? clamp(-e * .15, 0, 1) : 0 }, p, dt);
+}
+// Steering help for keyboard players: follows part of the curve, settles on straights, nudges off the walls. Pedals are never touched unless autoBrake is on.
+export const tooFast = (c, p) => c.v - curveSpeed(p, c.s, c.v, c.spec.grip * .82);
+export function brakeHelp(c, inp, p) {
+  if (c.v < 12 || c.crash > 0 || inp.hand) return inp;
+  const over = tooFast(c, p);
+  if (over > 0) { inp.thr *= clamp(1 - over * .3, 0, 1); inp.brk = Math.max(inp.brk, clamp((over - 1) * .14, 0, .9)); }
+  return inp;
+}
+export function assist(c, inp, p, dt, autoBrake) {
+  if (autoBrake) brakeHelp(c, inp, p);
+  if (c.v < 12 || c.crash > 0 || inp.hand) return inp;
+  const e = c.air ? 0 : clamp(TUNE.centre * dt, 0, 1); if (Math.abs(c.steer) < .15) { c.phi -= c.phi * e; c.psi -= c.psi * e; }
+  const edge = Math.abs(c.d) - 6, out = c.phi * Math.sign(c.d); if (edge > 0 && out > 0 && !c.air) { const f = Math.sign(c.d) * Math.min(out, edge * 1.1 * dt); c.phi -= f; c.psi -= f; }
+  if (!c.air) { inp.help = true; const f = TUNE.follow * at(p.k, c.s) * c.v * dt; c.phi += f; c.psi += f; }
+  return inp;
+}
+export const vs = o => o.dir ? o.v * o.dir : o.v * Math.cos(o.phi || 0);
+function addV(o, x) { o.v = o.dir ? Math.max(0, (vs(o) + x) * o.dir) : o.v + x; }
+export function collide(a, b) {
+  const ds = b.s - a.s, dd = b.d - a.d, lon = (a.L + b.L) / 2 - Math.abs(ds), lat = (a.W + b.W) / 2 - Math.abs(dd);
+  if (lon <= 0 || lat <= 0 || Math.abs((a.y ?? b.y) - (b.y ?? a.y)) > 1.4) return 0;
+  const sd = dd >= 0 ? 1 : -1, sl = ds >= 0 ? 1 : -1, rel = (vs(a) - vs(b)) * sl, ma = a.mass || 1, mb = b.mass || 1, fa = mb / (ma + mb), fb = 1 - fa;
+  if (lat < .75 && lat < lon) { // side swipe
+    a.d -= sd * lat * fa; b.d += sd * lat * fb;
+    const push = Math.max(0, (a.v * Math.sin(a.phi || 0) - (b.dir ? 0 : b.v * Math.sin(b.phi || 0))) * sd);
+    if (!a.dir) a.phi -= sd * (.02 + push / Math.max(a.v, 10) * fa * 1.2); if (!b.dir) b.phi += sd * (.02 + push / Math.max(b.v, 10) * fb * 1.2);
+    if (rel > 30) { addV(a, -sl * rel * .12); return rel * .4; }
+    return 1 + push;
+  }
+  a.s -= sl * lon * fa; b.s += sl * lon * fb;
+  if (rel <= 0) return .5;
+  addV(a, -sl * rel * 1.15 * fa); addV(b, sl * rel * 1.15 * fb);
+  if (rel > 27) for (const o of [a, b]) if (o.dir) { o.wreck = 8; o.spin = (Math.random() - .5) * 8; } else crash(o, rel);
+  return rel;
+}
+
+const G = (...a) => a;
+export const CARS = [
+  { id: 'halcyon', name: 'HALCYON V10', tag: 'Mid-engine wedge. Fastest flat out.', accel: 9.4, vmax: 93, grip: 18.6, brake: 17, gears: G(23, 36, 50, 65, 80, 97), color: 0xd81e12, hp: 590, voice: 5 },
+  { id: 'solenne', name: 'SOLENNE GT', tag: 'Front-engine grand tourer. Huge torque, wide slides.', accel: 10.4, vmax: 88, grip: 17.4, brake: 16, gears: G(24, 38, 53, 69, 93), color: 0x0f3f8f, hp: 540, voice: 4 },
+  { id: 'ibex', name: 'IBEX SIX', tag: 'Short, light and planted. Owns the mountains.', accel: 9.0, vmax: 84, grip: 20.4, brake: 18.5, gears: G(20, 32, 45, 58, 72, 88), color: 0xf2b705, hp: 410, voice: 3 },
+];
+export const COP = { id: 'cop', accel: 11.5, vmax: 94, grip: 19, brake: 17, gears: G(24, 38, 54, 72, 98), color: 0x101318, voice: 4 };
+export const STAGES = [
+  { id: 'coast', name: 'SALTWIND COAST', tag: 'Cliffside highway at golden hour', seed: 41, length: 8600, R: [165, 460], straight: [50, 280], base: 42, climb: 26, hills: [13, 4.5] },
+  { id: 'pass', name: 'KESTREL PASS', tag: 'Alpine switchbacks, tunnels and snow', seed: 77, length: 7600, R: [105, 320], straight: [30, 190], base: 60, climb: 170, hills: [12, 5] },
+  { id: 'city', name: 'NEON BASIN', tag: 'Rain-slick expressway after midnight', seed: 230, length: 8800, R: [230, 640], straight: [80, 380], base: 20, climb: 0, hills: [8, 4] },
+];

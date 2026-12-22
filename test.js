@@ -1,0 +1,41 @@
+// Every car must be able to drive every stage cleanly, and hard hits must register.
+import assert from 'node:assert';
+import { CARS, STAGES, COP, buildPath, at, steerTo, assist, newCar, autopilot, stepCar, collide } from './src/sim.js';
+for (const st of STAGES) {
+  const p = buildPath(st);
+  for (let i = 1; i < p.n; i++) assert(p.z[i] < p.z[i - 1], 'road doubled back');
+  for (const spec of [...CARS, COP]) {
+    const c = newCar(spec, 60, 1.8); let t = 0, walls = 0, top = 0, air = 0;
+    while (c.s < p.finish && t < 600) { autopilot(c, p, 1 / 120, 1.8); t += 1 / 120; walls += c.ev.filter(e => e[0] !== 'land').length; c.ev.length = 0; top = Math.max(top, c.v); air += c.air; assert(Number.isFinite(c.s + c.d + c.v + c.y)); }
+    console.log(st.id.padEnd(6), spec.id.padEnd(8), t.toFixed(1) + 's', 'top', (top * 2.237 | 0) + 'mph', 'walls', walls, 'air', (air / 120).toFixed(1));
+    assert(t < 400, 'did not finish'); assert.equal(walls, 0);
+  }
+}
+const human = [];
+// A "human": throttle always held, digital left/right, 0.2 s late, decides 10x a second. With assist on this must be playable.
+for (const st of STAGES) for (const spec of CARS) {
+  const p = buildPath(st), c = newCar(spec, 60, 1.8), q = [0, 0]; let t = 0, st8 = 0, next = 0, walls = 0, top = 0, out = 0;
+  while (c.s < p.finish && t < 400) {
+    if (t >= next) { next += .1; const e = (1.8 - c.d) * .02 - c.phi + at(p.k, c.s + c.v * .5) * c.v * .45; /* aims half a second up the road, like eyes do */ q.push(e > .035 ? 1 : e < -.035 ? -1 : 0); st8 = q.shift(); }
+    steerTo(c, st8, 1 / 120); stepCar(c, assist(c, { thr: 1, brk: 0 }, p, 1 / 120, true), p, 1 / 120); t += 1 / 120; top = Math.max(top, c.v); out = Math.max(out, Math.abs(c.d - 1.8)); walls += c.ev.filter(e => e[0] === 'wall').length; c.ev.length = 0;
+  }
+  console.log('human', st.id.padEnd(6), spec.id.padEnd(8), t.toFixed(0) + 's top', top * 2.237 | 0, 'walls', walls, 'worst drift', out.toFixed(1) + 'm'); human.push(walls);
+}
+assert(Math.max(...human) <= 1, 'human driver keeps hitting walls ' + human);
+const p = buildPath(STAGES[0]);
+// Handbrake slide on a flat straight: must rotate, stay catchable, and settle without snapping the other way.
+{ const z = () => new Float64Array(2000), f = { n: 2000, h: z(), k: z(), x: z(), y: z(), z: z(), bank: z(), length: 9995, finish: 9000 };
+  for (const spec of CARS) { const c = newCar(spec, 100, 0); c.v = 35; c.gear = 3; let hi = 0, lo = 0; for (let i = 0; i < 360; i++) { const on = i < 96; steerTo(c, on ? 1 : 0, 1 / 120); stepCar(c, { thr: .6, brk: 0, hand: on }, f, 1 / 120); c.d = 0; hi = Math.max(hi, c.slip); lo = Math.min(lo, c.slip); }
+    console.log(spec.id, 'slide', hi * 57 | 0, 'deg, snap-back', -lo * 57 | 0, 'deg, keeps', c.v / 35 * 100 | 0, '% speed'); assert(hi > .3 && hi < .8 && lo > -.2 && Math.abs(c.slip) < .05); } }
+for (const spec of CARS) { const c = newCar(spec, 60, 0); let t = 0; while (c.v < 26.8 && t < 20) { stepCar(c, { thr: 1, brk: 0 }, p, 1 / 120); t += 1 / 120; } console.log(spec.id, '0-60', t.toFixed(2)); assert(t < 6); }
+const a = newCar(CARS[0], 100, 2), b = { s: 103, d: 2, v: 25, dir: -1, L: 4.5, W: 1.9, y: null }; a.v = 60; collide(a, b); assert(a.crash > 0 && b.wreck > 0, 'head-on must wreck both');
+for (let i = 0; i < 600; i++) stepCar(a, { thr: 0, brk: 0 }, p, 1 / 120); assert.equal(a.crash, 0, 'crash timer must end at exactly 0, it is used as a flag');
+{ const c = newCar(CARS[0], 100, 0); c.v = 30; stepCar(c, { thr: 1, brk: 0 }, p, 0); stepCar(c, { thr: 1, brk: 0 }, p, 1 / 120); assert(Number.isFinite(c.v + c.psi + c.rpm), 'zero-length frame must not poison the car'); }
+{ const p2 = buildPath(STAGES[1]), c = newCar(CARS[0], 100, 0); c.v = 80; for (let s = 100; s < 7000; s += 50) { c.s = s; const i = assist(c, { thr: 1, brk: 0 }, p2, 1 / 120); assert(i.thr === 1 && i.brk === 0, 'steering help must never touch the pedals'); } }
+{ // Leaning on the rail must not trap the car: from any bend and speed, steering away gets it off quickly and without spearing the other side.
+  let worst = 0, far = 0, sum = 0, n = 0, kept = 0; for (const st of STAGES) { const p = buildPath(st); for (const spec of CARS) for (const v of [15, 30, 45, 60]) for (const sd of [-1, 1]) for (let s = 300; s < p.finish - 400; s += 370) {
+    if (v > 16 && v > 1.02 * Math.sqrt(spec.grip / Math.max(1e-4, Math.abs(at(p.k, s))))) continue; // faster than the bend allows: nothing can turn there
+    const c = newCar(spec, s, sd * 8.9); c.v = v; c.gear = 3; c.phi = c.psi = sd * .12; let t = 0; for (; t < .4; t += 1 / 120) { steerTo(c, sd, 1 / 120); stepCar(c, assist(c, { thr: .5, brk: 0 }, p, 1 / 120), p, 1 / 120); }
+    for (t = 0; t < 4 && c.d * sd > 7; t += 1 / 120) { steerTo(c, -sd, 1 / 120); stepCar(c, assist(c, { thr: .5, brk: 0 }, p, 1 / 120), p, 1 / 120); } worst = Math.max(worst, t); if (v >= 30) far = Math.max(far, Math.abs(c.phi)); sum += t; kept += c.v / v; n++; } }
+  console.log('off the rail: worst', worst.toFixed(2) + 's, average', (sum / n).toFixed(2) + 's, steepest exit', far * 57 | 0, 'deg, keeps', kept / n * 100 | 0, '% speed'); assert(worst < .9 && far < .5, 'rail holds the car'); }
+console.log('ok');
