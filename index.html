@@ -2,9 +2,9 @@
 <html lang="en"><head><meta charset="utf-8"><title>COASTBREAKER</title>
 <script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
 <style>
-/* One material, floating glass, set here and used on every screen: controls and titles are glass, long lists and tables sit on the calmer, denser .calm. Glass is never laid on glass. The menus blur what is behind them (--blur); the race HUD wears the same tint, rim and highlight without any blur. One rem is 16px on a 1440x900 screen and grows with the window. */
+/* One material, floating glass, set here and used on every screen: controls and titles are glass, long lists and tables sit on the calmer, denser .calm. Glass is never laid on glass. The menus soften and dim what is behind them a little (--blur); the race HUD wears the same tint, rim and highlight without any blur. One rem is 16px on a 1440x900 screen and grows with the window. */
 :root{--o:#ff6a2b;--p:#f6efe2;--ink:#10141c;--star:#ffd15c;--sea:#8fe3ff;--hot:#ffc02e;
---tint:rgba(22,29,42,.1);--hudtint:rgba(18,24,36,.32);--act:rgba(240,86,15,.92);--lift:rgba(255,255,255,.2);--pick:rgba(255,255,255,.93);--calm:rgba(20,26,38,.2);--blur:blur(.34rem) saturate(1.6) brightness(.78);
+--tint:rgba(255,255,255,.05);--hudtint:rgba(18,24,36,.26);--act:rgba(240,86,15,.92);--lift:rgba(255,255,255,.2);--pick:rgba(255,255,255,.93);--calm:rgba(255,255,255,.03);--blur:blur(.09rem) saturate(1.25) brightness(.8);
 --rim:inset 0 .09rem .02rem rgba(255,255,255,.62),inset 0 0 0 .07rem rgba(255,255,255,.2),inset 0 -.07rem .02rem rgba(255,255,255,.22),inset 0 1.6rem 1.8rem -1.7rem rgba(255,255,255,.5);--drop:0 .9rem 2.4rem rgba(0,0,0,.28),0 .1rem .4rem rgba(0,0,0,.2);--r:1.7rem;--txt:system-ui,sans-serif;--name:"Avenir Next Condensed","Avenir Next",sans-serif}
 @media (prefers-reduced-transparency:reduce){:root{--tint:#1b212cf7;--hudtint:#1b212cf7;--act:#d9480f;--lift:#4a5160;--pick:#fff;--calm:#1b212cf7;--blur:blur(0)}}
 @media (prefers-contrast:more){:root{--tint:#0d1118;--calm:#0d1118;--hudtint:#0d1118;--act:#b83a05;--rim:inset 0 0 0 .14rem #fff}}
@@ -14,10 +14,9 @@ body{background:#0c0e13;overflow:hidden;color:#fff;font:500 1rem/1.38 var(--txt)
 canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 .hide{display:none!important}
 .glass{background:var(--tint);border-radius:var(--r);padding:.6rem;box-shadow:var(--rim),var(--drop)}#ui .glass,.sub,.leg,.note,.opts button,.go{backdrop-filter:var(--lens,) var(--blur)}#ui .calm{background:var(--calm)}
-.glass{text-shadow:0 .06rem .3rem rgba(0,0,0,.5)}.warn,.day .top:not(:has(h1)),button:focus-visible{text-shadow:none}
-/* over a bright road the small pieces turn light, like the scene behind them */
-.day :is(.top:not(:has(h1)),.row>div>.sub,.leg,.note,.opts button){--tint:rgba(255,255,255,.4);--star:#a63c00;--blur:blur(.34rem) saturate(1.5) brightness(1.14);color:var(--ink)}.day :is(.leg,.opts button) kbd{background:rgba(16,20,28,.1);box-shadow:inset 0 0 0 .06rem rgba(16,20,28,.3)}
-@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){.day :is(.top:not(:has(h1)),.row>div>.sub,.leg,.note,.opts button){--tint:#fff}}
+.glass,.sub,.leg,.note,.opts button{text-shadow:0 .06rem .16rem rgba(0,0,0,.65),0 0 .7rem rgba(0,0,0,.45)}.warn,.go,button:focus-visible{text-shadow:none}
+/* Apple's clear variant: the scene shows through in full detail, and over a bright one the glass dims it by 35% so white text still reads */
+@media (prefers-reduced-transparency:no-preference){.day{--blur:blur(.09rem) saturate(1.2) brightness(.62)}}
 .big,h2,h3{font-weight:700;line-height:1;letter-spacing:-.025em}
 kbd{display:inline-block;min-width:1.7em;padding:.16em .48em;border-radius:.42em;background:rgba(255,255,255,.17);box-shadow:inset 0 .06rem 0 rgba(255,255,255,.4),inset 0 0 0 .06rem rgba(255,255,255,.16);font:600 .88rem/1.25 var(--txt);text-align:center;white-space:nowrap}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left;position:relative}
@@ -57,7 +56,7 @@ h3{font-size:1.65rem}.o{font-weight:700}.cash.o{color:var(--star)}.purse{text-al
 button:focus-visible{outline:0;color:var(--ink)}.sub:focus-visible,.opts button:focus-visible{background:var(--pick)!important}button:focus-visible :is(b,.o){color:inherit!important}
 .no>*,.no{color:rgba(255,255,255,.72)}.no:focus-visible,.no:focus-visible>*{color:var(--ink)}
 .go{font-size:2.1rem;font-weight:800;line-height:1;letter-spacing:.01em;color:#fff;background:var(--act);padding:1.15rem 3.2rem 1.2rem;border-radius:3rem;box-shadow:var(--rim),var(--drop);white-space:nowrap}.go:hover{background:rgba(250,104,36,.95)}.go:focus-visible{color:#fff;outline:.24rem solid #fff;outline-offset:.22rem}
-.sub,.leg,.note{padding:.72rem 1.3rem;border-radius:2rem;background:var(--tint);box-shadow:var(--rim),var(--drop);white-space:nowrap;font-weight:600}.sub:hover,.opts button:hover{--tint:rgba(110,120,138,.62)}.day :is(.sub,.opts button):hover{--tint:rgba(255,255,255,.85)}.pan .sub{backdrop-filter:none;background:rgba(255,255,255,.13);box-shadow:var(--rim);width:100%;display:flex;justify-content:space-between}.pan .sub:hover{background:rgba(255,255,255,.22)}
+.sub,.leg,.note{padding:.72rem 1.3rem;border-radius:2rem;background:var(--tint);box-shadow:var(--rim),var(--drop);white-space:nowrap;font-weight:600}.sub:hover,.opts button:hover{--tint:rgba(110,120,138,.62)}.pan .sub{backdrop-filter:none;background:rgba(255,255,255,.13);box-shadow:var(--rim);width:100%;display:flex;justify-content:space-between}.pan .sub:hover{background:rgba(255,255,255,.22)}
 .leg{display:flex;gap:1.2rem}.leg kbd{margin-right:.35rem}
 .pan{width:23rem;padding:1.3rem 1.4rem}.pan>*+*{margin-top:.8rem}.pan table,.res{border-spacing:0;font-variant-numeric:tabular-nums}.pan td{padding:.18rem 1rem .18rem 0}
 .md{display:inline-flex;gap:.14rem;vertical-align:-.1em}.md s{width:1.1em;height:1.1em;background:currentColor;opacity:.32;clip-path:polygon(50% 2%,62% 37%,98% 38%,69% 60%,80% 95%,50% 74%,20% 95%,31% 60%,2% 38%,38% 37%)}.md .f{opacity:1;color:var(--star)}button:focus-visible .md .f{color:#c2410c}
