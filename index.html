@@ -4,7 +4,7 @@
 <style>
 /* One material, floating glass, set here and used on every screen: controls and titles are glass, long lists and tables sit on the calmer, denser .calm. Glass is never laid on glass. The menus blur what is behind them (--blur); the race HUD wears the same tint, rim and highlight without any blur. One rem is 16px on a 1440x900 screen and grows with the window. */
 :root{--o:#ff6a2b;--p:#f6efe2;--ink:#10141c;--star:#ffd15c;--sea:#8fe3ff;--hot:#ffc02e;
---tint:rgba(22,29,42,.26);--hudtint:rgba(18,24,36,.5);--act:rgba(240,86,15,.92);--lift:rgba(255,255,255,.2);--pick:rgba(255,255,255,.93);--calm:rgba(20,26,38,.44);--blur:blur(1.25rem) saturate(1.9) brightness(.82);
+--tint:rgba(22,29,42,.1);--hudtint:rgba(18,24,36,.32);--act:rgba(240,86,15,.92);--lift:rgba(255,255,255,.2);--pick:rgba(255,255,255,.93);--calm:rgba(20,26,38,.2);--blur:blur(.34rem) saturate(1.6) brightness(.78);
 --rim:inset 0 .09rem .02rem rgba(255,255,255,.62),inset 0 0 0 .07rem rgba(255,255,255,.2),inset 0 -.07rem .02rem rgba(255,255,255,.22),inset 0 1.6rem 1.8rem -1.7rem rgba(255,255,255,.5);--drop:0 .9rem 2.4rem rgba(0,0,0,.28),0 .1rem .4rem rgba(0,0,0,.2);--r:1.7rem;--txt:system-ui,sans-serif;--name:"Avenir Next Condensed","Avenir Next",sans-serif}
 @media (prefers-reduced-transparency:reduce){:root{--tint:#1b212cf7;--hudtint:#1b212cf7;--act:#d9480f;--lift:#4a5160;--pick:#fff;--calm:#1b212cf7;--blur:blur(0)}}
 @media (prefers-contrast:more){:root{--tint:#0d1118;--calm:#0d1118;--hudtint:#0d1118;--act:#b83a05;--rim:inset 0 0 0 .14rem #fff}}
@@ -13,9 +13,10 @@ html{font-size:max(12px,min(1.1111vw,1.7778vh))}
 body{background:#0c0e13;overflow:hidden;color:#fff;font:500 1rem/1.38 var(--txt);user-select:none;-webkit-user-select:none}
 canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 .hide{display:none!important}
-.glass{background:var(--tint);border-radius:var(--r);padding:.6rem;box-shadow:var(--rim),var(--drop)}#ui .glass,.sub,.leg,.note,.opts button,.go{backdrop-filter:var(--blur)}#ui .calm{background:var(--calm)}
+.glass{background:var(--tint);border-radius:var(--r);padding:.6rem;box-shadow:var(--rim),var(--drop)}#ui .glass,.sub,.leg,.note,.opts button,.go{backdrop-filter:var(--lens,) var(--blur)}#ui .calm{background:var(--calm)}
+.glass{text-shadow:0 .06rem .3rem rgba(0,0,0,.5)}.warn,.day .top:not(:has(h1)),button:focus-visible{text-shadow:none}
 /* over a bright road the small pieces turn light, like the scene behind them */
-.day :is(.top:not(:has(h1)),.row>div>.sub,.leg,.note,.opts button){--tint:rgba(255,255,255,.6);--star:#a63c00;--blur:blur(1.1rem) saturate(1.7) brightness(1.12);color:var(--ink)}.day :is(.leg,.opts button) kbd{background:rgba(16,20,28,.1);box-shadow:inset 0 0 0 .06rem rgba(16,20,28,.3)}
+.day :is(.top:not(:has(h1)),.row>div>.sub,.leg,.note,.opts button){--tint:rgba(255,255,255,.4);--star:#a63c00;--blur:blur(.34rem) saturate(1.5) brightness(1.14);color:var(--ink)}.day :is(.leg,.opts button) kbd{background:rgba(16,20,28,.1);box-shadow:inset 0 0 0 .06rem rgba(16,20,28,.3)}
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more){.day :is(.top:not(:has(h1)),.row>div>.sub,.leg,.note,.opts button){--tint:#fff}}
 .big,h2,h3{font-weight:700;line-height:1;letter-spacing:-.025em}
 kbd{display:inline-block;min-width:1.7em;padding:.16em .48em;border-radius:.42em;background:rgba(255,255,255,.17);box-shadow:inset 0 .06rem 0 rgba(255,255,255,.4),inset 0 0 0 .06rem rgba(255,255,255,.16);font:600 .88rem/1.25 var(--txt);text-align:center;white-space:nowrap}
@@ -35,7 +36,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 #bend{position:absolute;left:50%;top:10.5%;transform:translateX(-50%);font-size:2.3rem;padding:.8rem 1.7rem!important;border-radius:2rem!important;opacity:0;transition:opacity .12s;white-space:pre}
 #bend.rt::after,#bend.lt::before{content:"";display:inline-block;width:4.4rem;height:1.8rem;vertical-align:-.12em;margin-left:1rem;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 21'%3E%3Cpath d='M4 3l8 7.5L4 18M20 3l8 7.5-8 7.5M36 3l8 7.5-8 7.5' fill='none' stroke='%2310141c' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}#bend.lt::before{transform:scaleX(-1);margin:0 1rem 0 0}
 #low{position:absolute;left:50%;bottom:1.4rem;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:.5rem;white-space:nowrap}
-#pop,#tow{opacity:0;background:var(--hudtint);border-radius:2rem;box-shadow:var(--rim)}#pop{font-size:1.7rem;color:var(--star);padding:.5rem 1.2rem}#tow{color:var(--sea);font-weight:600;padding:.3rem 1rem}
+.keys p{width:0;min-width:100%}#feed{font-weight:600;font-size:1.12rem;padding:.45rem 1.15rem!important;opacity:0;transition:opacity .25s}#feed.radio{color:#a9ccff}#pop,#tow{opacity:0;background:var(--hudtint);border-radius:2rem;box-shadow:var(--rim)}#pop{font-size:1.7rem;color:var(--star);padding:.5rem 1.2rem}#tow{color:var(--sea);font-weight:600;padding:.3rem 1rem}
 #hint{display:flex;align-items:center;gap:1.4rem;padding:.75rem 1.4rem!important;border-radius:2rem!important;font-size:1.15rem;font-weight:600}#hint span{display:flex;align-items:center;gap:.4rem}#hint kbd{font-size:1.05rem}
 #flash{position:absolute;inset:0;opacity:0;background:linear-gradient(90deg,#f003,#0000 22%,#0000 78%,#03f3)}
 #ui{position:fixed;inset:0;z-index:6}#ui:empty{display:none}body:has(#ui:empty){cursor:none}

@@ -64,7 +64,7 @@ export function curveSpeed(p, s, v, grip) {
 
 export const IDLE = .13;
 export function newCar(spec, s, d) {
-  return { spec, s, d, v: 0, psi: 0, phi: 0, steer: 0, delta: 0, skid: 0, yaw: 0, gear: 1, rpm: IDLE, shift: 0, y: null, vy: 0, air: false, alat: 0, along: 0, slip: 0, crash: 0, spin: 0, auto: true, L: spec.L || 4.5, W: 1.9, ev: [], thr: 0, brk: 0 };
+  return { spec, s, d, v: 0, psi: 0, phi: 0, steer: 0, delta: 0, skid: 0, yaw: 0, gear: 1, rpm: IDLE, shift: 0, y: null, vy: 0, air: false, alat: 0, along: 0, slip: 0, crash: 0, spin: 0, auto: true, L: spec.L || 4.5, W: 1.9, ev: [], thr: 0, brk: 0, drift: 0, flat: 0 };
 }
 export function crash(c, power) { if (c.crash > 0) return; c.crash = 2.6; c.spin = (c.d > 0 ? 1 : -1) * (5 + power * .1); c.vy = 4 + power * .06; c.air = true; c.ev.push(['crash', power]); }
 export function stepCar(c, inp, p, dt) {
@@ -79,7 +79,7 @@ export function stepCar(c, inp, p, dt) {
   }
   // drivetrain
   const av = Math.abs(c.v);
-  c.shift = Math.max(0, c.shift - dt);
+  c.shift = Math.max(0, c.shift - dt); c.flat = Math.max(0, c.flat - dt); // spiked tyres: run-flats, they come back
   if (c.auto && !c.shift && c.v > 0) {
     if (c.rpm > .965 && c.gear < g.length) { c.gear++; c.shift = .16; }
     else if (c.gear > 1 && av / g[c.gear - 2] < (thr > .8 ? .8 : .55)) { c.gear--; c.shift = .1; }
@@ -94,14 +94,14 @@ export function stepCar(c, inp, p, dt) {
     if (!c.shift) a += thr * sp.accel * tq * g[0] / g[c.gear - 1] * (c.boost || 1);
     if (reverse) a -= c.v > -8 ? 5 * brk : 0; else a -= Math.sign(c.v) * brk * sp.brake;
     if (hb) a -= Math.sign(c.v) * 4;
-    a -= Math.sign(c.v) * (.25 + (thr ? 0 : .9 * c.rpm) + (off ? .5 + av * .03 : 0));
+    a -= Math.sign(c.v) * (.25 + (thr ? 0 : .9 * c.rpm) + (off ? .5 + av * .03 : 0) + (c.flat ? Math.max(0, av - 34) * .35 : 0));
     a -= 9.81 * (height(p, c.s + 1, c.d) - height(p, c.s - 1, c.d)) / 2 * .6;
   }
   a -= cd * c.v * av;
   const nv = c.v + a * dt;
   c.v = !thr && !reverse && Math.sign(nv) !== Math.sign(c.v) ? 0 : nv;
   if (!wrecked) {
-    const v = Math.abs(c.v), fwd = c.v < 0 ? -1 : 1, G = sp.grip * (1 + v * v * AERO) * (off ? .92 : 1), beta = c.psi - c.phi;
+    const v = Math.abs(c.v), fwd = c.v < 0 ? -1 : 1, G = sp.grip * (1 + v * v * AERO) * (off ? .92 : 1) * (c.flat ? .8 : 1), beta = c.psi - c.phi;
     const vx = Math.max(v * Math.cos(beta), 1), vy = -v * Math.sin(beta), front = Math.atan((vy + FA * c.yaw) / vx), rear = Math.atan((vy - RA * c.yaw) / vx);
     const slide = clamp(Math.abs(beta) * 2, 0, 1), counter = c.steer * beta < 0 ? 1 + slide : 1; // wider range when catching a slide
     const lock = clamp(front + c.steer * PEAK * counter + c.steer * clamp(1 - v / 14, 0, 1) * .5, -.62, .62);
@@ -115,14 +115,17 @@ export function stepCar(c, inp, p, dt) {
 // Stability control: a spring on slide angle plus a damper on yaw. Spring alone snaps back into the opposite spin.
       const free = hb ? .38 : inp.help ? .1 : .2, over = Math.max(0, Math.abs(beta) - free), sliding = smooth(.05, .25, Math.abs(beta));
       yawA -= Math.sign(beta) * over * (hb ? 45 : inp.help ? 20 : 9) + (c.yaw - ay / Math.max(v, 8)) * sliding * (hb ? 4 : 13);
+      // A held drift: the handbrake starts it, throttle and steering into it (or just the bend itself) keep it, letting go on a straight settles it, dabs of opposite lock trim it and holding that, or lifting off, ends it.
+      if (hb) { if (v > 13 && c.steer * beta > .02) c.drift = Math.sign(beta) * Math.max(Math.abs(c.drift), clamp(Math.abs(beta) * 3, .5, 1)); }
+      else if (c.drift) { const sd = Math.sign(c.drift), q = c.steer * sd, m = Math.min(1, Math.abs(c.drift) + dt * (thr < .3 || off || v < 11 ? -5 : q > .15 ? 4 : q < -.3 ? -2.6 : k * sd * v * v > G * .16 ? .75 - Math.abs(c.drift) : -1.5)); c.drift = m > 0 ? sd * m : 0; yawA = (c.drift * (.42 + .14 * Math.max(0, q)) - beta) * 40 - (c.yaw - ay / v) * 11; }
       const roll = smooth(4, 11, v), kin = c.v * Math.tan(c.delta) / (FA + RA); // tyres stop making sense near standstill: roll without slip
       c.yaw = lerp(kin, c.yaw + yawA * dt, roll); c.psi += c.yaw * dt;
       if (v > 1) c.phi += (ay * Math.cos(beta)) / v * dt * roll;
-      c.phi = lerp(c.psi, c.phi, smooth(3, 9, v)); c.v -= fwd * (Math.abs(Ff * Math.sin(c.delta)) * .5 + Math.max(0, ay * Math.sin(beta)) * .55) * dt * roll;
+      c.phi = lerp(c.psi, c.phi, smooth(3, 9, v)); c.v -= fwd * (Math.abs(Ff * Math.sin(c.delta)) * .5 + Math.max(0, ay * Math.sin(beta)) * (c.drift ? .42 : .55)) * dt * roll;
       c.alat = lerp(c.v * c.yaw, ay, roll); c.skid = roll * Math.max(0, Math.max(Math.abs(af), Math.abs(ar)) / PEAK - 1.12);
     }
     c.psi = c.phi + clamp(c.psi - c.phi, -.95, .95); c.slip = c.psi - c.phi;
-  } else { c.skid = 0; c.yaw = 0; }
+  } else { c.skid = 0; c.yaw = 0; c.drift = 0; }
   // integrate in the curved road frame
   const ds = c.v * Math.cos(c.phi) / (1 - c.d * k) * dt;
   c.s = clamp(c.s + ds, 10, p.length - 20); c.d += c.v * Math.sin(c.phi) * dt;
@@ -133,7 +136,7 @@ export function stepCar(c, inp, p, dt) {
   if (Math.abs(c.d) > lim) {
     const sd = Math.sign(c.d), hit = c.v * Math.sin(c.phi) * sd; c.d = sd * lim;
     if (hit > 0) {
-      c.scrape = true; if (hit > 2.5) c.ev.push(['wall', hit]);
+      c.scrape = true; c.drift = 0; if (hit > 2.5) c.ev.push(['wall', hit]);
       if (hit > 21) crash(c, hit);
       // Glance off: point along the rail, keep any rotation already heading away from it, and let steering away peel the nose off at once.
       const away = Math.max(0, -c.steer * sd); c.phi = -sd * Math.max(Math.min(.12, Math.abs(c.phi) * .25), away * .08);
@@ -163,7 +166,7 @@ export function autopilot(c, p, dt, targetD, vmax = 200, skill = 1) {
   const aim = clamp((targetD - c.d) * clamp(2.2 / v, .02, .12), -.2, .2), rate = kk * v + (aim - c.phi) * 2.4;
   c.steer = clamp(untyre(rate * v / ag) + (rate - c.yaw) * 1.1, -1, 1);
   const vt = Math.min(vmax, curveSpeed(p, c.s, v, grip * .82 * skill)), e = vt - c.v;
-  stepCar(c, { thr: e > 0 ? clamp(e * .5, .1, 1) : 0, brk: e < -1 ? clamp(-e * .15, 0, 1) : 0 }, p, dt);
+  stepCar(c, { thr: e > 0 ? clamp(e * .5, .1, 1) : 0, brk: e < -1 ? clamp(-e * .15, 0, 1) : 0, hand: c.slide }, p, dt);
 }
 // Steering help for keyboard players: follows part of the curve, settles on straights, nudges off the walls. Pedals are never touched unless autoBrake is on.
 export const tooFast = (c, p) => c.v - curveSpeed(p, c.s, c.v, c.spec.grip * .82);
@@ -183,6 +186,11 @@ export function assist(c, inp, p, dt, autoBrake) {
 }
 // Racing line: wide on the way in, across the apex, wide on the way out.
 export const line = (p, s) => clamp(at(p.k, s + 15) * 1100 - (at(p.k, s + 110) + at(p.k, s - 70)) * 450, -3.4, 3.4);
+// How hard a rival drives (e: about .3 crawling, 1 flat out). For most of the road a slow loop learns the player's pace (r.form) and keeps the pack together;
+// over the last third the loop lets go (only a little on Easy), so whoever drives that part better than they drove before wins it. The level sets how fast that last part can be.
+export function effort(r, gap, done, lv, dt) { const late = smooth(.6, .75, done), free = late * clamp(.6 + lv * .4, .2, 1), best = .77 + lv * (lv < 0 ? .27 : .17), pace = lerp(r.form, Math.min(best, (r.form + best) / 2), late), e = clamp(pace - gap / lerp(420, 3000, free), 0, 1.35); if (gap > -150) r.form = clamp(r.form + (e - r.form) * (1 - late) * dt / 12, .2, 1.2); return e; }
+// Can a patrol car still see its target? Close always; further off only along an open, fairly straight road.
+export const sees = (p, a, b, dark = false) => Math.abs(a - b) < 55 || Math.abs(a - b) < 260 && !dark && Math.abs(at(p.h, a) - at(p.h, b)) < .3;
 // Speed at which a car with this gap in front can still slow to the leader's speed without drama.
 export const follow = (gap, lead, brake = 5.5) => gap < 3 ? lead * .8 : Math.sqrt(lead * lead + 2 * brake * (gap - 3));
 export const vs = o => o.dir ? o.v * o.dir : o.v * Math.cos(o.phi || 0);

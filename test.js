@@ -1,6 +1,6 @@
 // Every car must be able to drive every stage cleanly, and hard hits must register.
 import assert from 'node:assert';
-import { CARS, STAGES, COP, ease, pull, line, follow, clamp, buildPath, at, steerTo, assist, newCar, autopilot, stepCar, collide } from './src/sim.js';
+import { CARS, STAGES, COP, ease, pull, line, follow, effort, sees, clamp, buildPath, at, steerTo, assist, newCar, autopilot, stepCar, collide } from './src/sim.js';
 import * as K from './src/career.js';
 for (const st of STAGES) {
   const p = buildPath(st);
@@ -19,7 +19,7 @@ for (const st of STAGES) {
     const gap = ev.need - K.rating(id, c.up[id]); assert(gap < 1, `${ev.name}: car ${gap.toFixed(1)} behind the field`); K.award(c, ev, medal); }
     assert.equal(Object.keys(c.medals).length, 25); console.log('career on medal', medal, 'ends with', c.cash, 'credits and', c.own.join(' ')); }
   const c = K.fresh(); assert(!K.buy(c, 'aurelian') && !K.buy(c, 'corvid') && c.cash === 2000); const e = K.CHAPTERS[0].events[0]; const a = K.award(c, e, 3), b = K.award(c, e, 1); assert(a.pay > b.pay && c.medals[e.id] === 3, 'a worse rerun must not cost the medal');
-  assert.equal(K.judge(e, { place: 2 }), 2); assert.equal(K.judge(e, { place: 4 }), 0); assert.equal(K.judge({ type: 'escape' }, { tickets: 0 }), 3); assert.equal(K.judge(K.CHAPTERS[0].events[4], { place: 2 }), 0);
+  assert.equal(K.judge(e, { place: 2 }), 2); assert.equal(K.judge(e, { place: 4 }), 0); assert.equal(K.judge({ type: 'escape' }, { tickets: 0 }), 3); assert.equal(K.judge(K.CHAPTERS[0].events[4], { place: 2 }), 0); assert.equal(K.judge({ type: 'knockout' }, { place: 3, out: true }), 1); assert.equal(K.judge(e, { place: 1, out: true }), 0);
 }
 const human = [];
 // A "human": throttle always held, digital left/right, 0.2 s late, decides 10x a second. With assist on this must be playable.
@@ -37,6 +37,15 @@ const p = buildPath(STAGES[0]);
 { const z = () => new Float64Array(2000), f = { n: 2000, h: z(), k: z(), x: z(), y: z(), z: z(), bank: z(), length: 9995, finish: 9000 };
   for (const spec of CARS) { const c = newCar(spec, 100, 0); c.v = 35; c.gear = 3; let hi = 0, lo = 0; for (let i = 0; i < 360; i++) { const on = i < 96; steerTo(c, on ? 1 : 0, 1 / 120); stepCar(c, { thr: .6, brk: 0, hand: on }, f, 1 / 120); c.d = 0; hi = Math.max(hi, c.slip); lo = Math.min(lo, c.slip); }
     console.log(spec.id, 'slide', hi * 57 | 0, 'deg, snap-back', -lo * 57 | 0, 'deg, keeps', c.v / 35 * 100 | 0, '% speed'); assert(hi > .3 && hi < .8 && lo > -.2 && Math.abs(c.slip) < .05); } }
+{ // A drift is held by steering into it, ends when the key is let go, never starts without the handbrake, and a spiked tyre costs grip and speed but recovers.
+  const z = () => new Float64Array(2000), f = { n: 2000, h: z(), k: z(), x: z(), y: z(), z: z(), bank: z(), length: 9995, finish: 9000 };
+  const run = (spec, v, hand, hold, flat = 0) => { const c = newCar(spec, 100, 0), o = { min: 9, end: 0 }; c.v = v; c.gear = 3; c.flat = flat; for (let i = 0; i < 480; i++) { const t = i / 120; steerTo(c, t < hold ? 1 : 0, 1 / 120); stepCar(c, assist(c, { thr: 1, brk: 0, hand: hand && t < .4 }, f, 1 / 120), f, 1 / 120); c.d = 0; if (Math.abs(c.phi) > 1) { c.psi -= c.phi; c.phi = 0; } if (t > 1 && t < hold) o.min = Math.min(o.min, c.slip); if (t > hold + .9) o.end = Math.max(o.end, Math.abs(c.slip)); } return { ...o, v: c.v, flat: c.flat, drift: c.drift }; };
+  for (const spec of CARS) for (const v of [30, 42, 55]) { const a = run(spec, v, 1, 3), b = run(spec, v, 0, 3); assert(a.min > .35 && a.end < .06 && a.v > v * .55 && !a.drift, `${spec.id} drift at ${v}: ${a.min.toFixed(2)} ${a.end.toFixed(2)} ${a.v.toFixed(0)}`); assert(b.min < .15 && !b.drift, 'drifted without the handbrake'); }
+  const s = run(CARS[0], 50, 0, 0, 3), w = run(CARS[0], 50, 0, 0); assert(s.v < w.v - 4 && s.flat === 0, 'spikes must cost speed, then wear off'); }
+{ // Rivals: early on the gap steers their pace, late it hardly does, and the level caps the finish. Patrols lose you round a bend but not close by.
+  const e = (gap, done, lv = 1, form = .9) => effort({ form }, gap, done, lv, 0); assert(e(-150, .3) - e(150, .3) > .6 && e(-150, .9) - e(150, .9) < .15, 'rubber band in the last third'); assert(e(0, .9, -1, 1.2) < e(0, .9, 0, 1.2) && e(0, .9, 0, 1.2) < e(0, .9, 1, 1.2) && e(0, .9, 1, .6) < .8);
+  const q = buildPath(STAGES[4]); let far = 0, n = 0; for (let s = 300; s < q.finish; s += 50) { assert(sees(q, s - 40, s, true) && !sees(q, s - 300, s)); far += sees(q, s - 150, s); n++; } assert(far > n * .3 && far < n * .9, 'line of sight ' + far / n); }
+{ const c = Object.assign(K.fresh(), { cash: 0, medals: {} }), e = K.CHAPTERS[0].events[1]; for (const ch of K.CHAPTERS) for (const ev of ch.events) assert(K.goalText(ev).length > 9 && !K.goalMet(ev, { start: 0, drift: 0, near: 0, tow: 0, lead: 0, lost: 0, clean: 99 }) && K.goalMet(ev, { start: 1, drift: 9, near: 9, tow: 99, lead: 99, lost: 9, clean: 0 })); const a = K.award(c, e, 3, true), b = K.award(c, e, 3, true); assert(a.extra === 750 && b.extra === 0 && c.cash === a.pay + b.pay, 'the side goal pays once'); }
 for (const spec of CARS) { const c = newCar(spec, 60, 0); let t = 0; while (c.v < 26.8 && t < 20) { stepCar(c, { thr: 1, brk: 0 }, p, 1 / 120); t += 1 / 120; } console.log(spec.id, '0-60', t.toFixed(2)); assert(t < 6); }
 for (const hz of [30, 60, 120]) for (const mph of [0, 80, 150]) { // the chase camera must not zoom with the throttle key: tap it, hold it, let go, brake
   const c = newCar(CARS[0], 200, 0), o = { x: 0, v: 0 }; c.v = mph / 2.237; o.x = pull(c); let far = 0; for (let i = 0; i < hz * 6; i++) { const t = i / hz, w = o.x; stepCar(c, { thr: t < 2 ? t * 4 % 1 < .5 : t < 4, brk: t > 5 }, p, 1 / hz); far = Math.max(far, Math.abs(ease(o, pull(c), 3.5, 1 / hz) - w) * hz); } assert(far < .7, 'camera zooms with the pedals: ' + far.toFixed(2) + ' m/s'); }
