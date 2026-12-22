@@ -3,7 +3,7 @@ import { makePost } from './post.js';
 import { CARS, COP, STAGES, LANE, WALL, clamp, lerp, noise, smooth, ease, pull, line, follow, buildPath, sample, height, at, newCar, stepCar, steerTo, assist, tooFast, brakeHelp, autopilot, collide, curveSpeed, crash, vs } from './sim.js';
 import { buildWorld, MOODS } from './world.js';
 import * as K from './career.js';
-import { menus } from './menu.js';
+import { menus, gauge, strip } from './menu.js';
 import { makeCar, makeCockpit, SHELL_LEN, carMats, carSun, reflect, resetReflect } from './cars.js';
 import { initAudio, driveAudio, musicTick, sfx, audio } from './audio.js';
 
@@ -27,7 +27,7 @@ const head = new THREE.SpotLight(0xfff0d0, 0, 130, .5, .6, 1.2); scene.add(head,
 const post = makePost(R);
 let budget = 2.25e6; // pixels drawn; an M1 Air holds 60 with this
 const cap = () => Math.min(devicePixelRatio, set.quality > 1 ? 2 : 1.5, Math.sqrt(budget * [.7, 1, 1.45][set.quality] / (innerWidth * innerHeight))); let ratio = cap();
-function resize() { R.setPixelRatio(ratio); R.setSize(innerWidth, innerHeight, false); post.setSize(innerWidth * ratio | 0, innerHeight * ratio | 0); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+function resize() { R.setPixelRatio(Math.min(devicePixelRatio, 1.78)); /* the last pass runs at screen resolution, the scene at 'ratio' */ R.setSize(innerWidth, innerHeight, false); post.setSize(innerWidth * ratio | 0, innerHeight * ratio | 0); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
 addEventListener('resize', () => { ratio = cap(); resize(); }); resize();
 const mirrorRT = new THREE.WebGLRenderTarget(512, 144, { type: THREE.HalfFloatType }), mirrorCam = new THREE.PerspectiveCamera(17, 512 / 144, .5, 900);
 const cockpit = makeCockpit(mirrorRT); cockpit.g.visible = false;
@@ -63,7 +63,7 @@ const camP = new THREE.Vector3(), tmp = new THREE.Vector3(), Q = {}, keys = {};
 const camR = { x: 0, v: 0 }, camA = { x: 0, v: 0 }, camF = { x: 58, v: 0 }; let camH = 0, lv = 0, tow = 0, launch = 0, press = 9, out = 0, chain = { p: 0, m: 1, t: 0 }, score = 0, rec = [], ghost = null, away = false, orbitA = 0, photo = null, dmg = 0, headK = 1;
 const moods = i => MOODS[STAGES[i].id], NAMES = ['Reyes', 'Okafor', 'Lindqvist', 'Tanaka', 'Moreau', 'Bishop'];
 rule = quick();
-function say(t, sub = '', s = 1.6) { $('msg').innerHTML = `${t}<small>${sub}</small>`; $('msg').style.opacity = 1; msgT = s; }
+function say(t, sub = '', s = 1.6) { $('msg').innerHTML = `${t}<small>${sub}</small>`; $('msg').className = 'big glass' + (/^(\d|PURSUIT|ROADBLOCK|BUSTED|WRECKED|CHAIN LOST|ARRESTED)$/.test(t) ? ' warn' : ''); $('msg').style.opacity = 1; msgT = s; }
 
 let loaded = '', envRT; function loadStage(i, mood = 0) {
   const key = [i, mood, oneWay()].join(); stI = i; moodI = mood; if (key === loaded) return; loaded = key; const st = STAGES[i];
@@ -190,7 +190,7 @@ function rules(dt) { // what each kind of event adds to a plain race
   if (y === 'trial') { if (time >= rec.length / 10) rec.push(+me.s.toFixed(1), +me.d.toFixed(2)); const t = K.targets({ need: 0, ...rule }), i = [2, 1, 0].find(i => time < t[i]); G.textContent = i === undefined ? 'Past bronze time' : `${['Bronze', 'Silver', 'Gold'][i]} ${fmt(t[i])}`; }
   if (y === 'escape') G.textContent = `Tickets ${tickets} of 3`;
   if (y === 'knockout') { const n = rivals.length + 1, mark = path.finish * (out + 1) / (n - .6), left = rivals.filter(r => !r.out); G.textContent = !left.length ? '' : `Last car out in ${Math.max(0, mark - Math.max(me.s, ...left.map(r => r.s))) | 0} m`; if (left.length && Math.max(me.s, ...left.map(r => r.s)) > mark) { out++; const last = left.reduce((a, b) => a.s < b.s ? a : b); if (last.s > me.s) return finish('out'); last.out = time; last.vis.g.visible = false; say(left.length === 1 ? 'LAST ONE STANDING' : `${last.name.toUpperCase()} IS OUT`, '', 1.5); sfx.medal?.(); } }
-  if (y === 'style') { const sl = Math.abs(me.slip); if (sl > .17 && me.v > 12 && !me.crash && !me.air) { chain.p += dt * me.v * sl * 26; chain.m = Math.min(4, chain.m + dt * .15); chain.t = 1.7; } else if ((chain.t -= dt) < 0) bank(); if (me.crash) { if (chain.p > 60) say('CHAIN LOST', '', .9); chain = { p: 0, m: 1, t: 0 }; } else if (me.scrape) bank(); const left = K.PAR[stI] * 1.3 - time; if (left < 0) return finish(); G.textContent = `${fmt(left).slice(0, -3)} left   Score ${score.toLocaleString('en')}` + (chain.p > 5 ? `   +${chain.p | 0} x${chain.m.toFixed(1)}` : ''); }
+  if (y === 'style') { const sl = Math.abs(me.slip); if (sl > .17 && me.v > 12 && !me.crash && !me.air) { chain.p += dt * me.v * sl * 26; chain.m = Math.min(4, chain.m + dt * .15); chain.t = 1.7; } else if ((chain.t -= dt) < 0) bank(); if (me.crash) { if (chain.p > 60) say('CHAIN LOST', '', .9); chain = { p: 0, m: 1, t: 0 }; } else if (me.scrape) bank(); const left = K.PAR[stI] * 1.3 - time; if (left < 0) return finish(); G.textContent = `${fmt(left).slice(0, -3)} left\n${score.toLocaleString('en')} points` + (chain.p > 5 ? `\n+${chain.p | 0} x${chain.m.toFixed(1)}` : ''); }
 }
 function haunt(g) { const r = g.ghost, f = clamp(time * 5, 0, r.length / 2 - 1.001), i = f | 0, was = g.d; g.s = lerp(r[i * 2], r[i * 2 + 2], f - i); g.d = lerp(r[i * 2 + 1], r[i * 2 + 3], f - i); g.v = 40; g.y = null; g.psi = clamp((g.d - was) * 2, -.2, .2); }
 function near(t, racing) { // squeezing past traffic charges the nitro
@@ -215,7 +215,7 @@ function drive(t, dt) {
 function cop(c, dt, racing) {
   const g = c.s - me.s; if (c.dead) return;
   if (c.state === 'wait') { if (racing && !chase && Math.abs(g) < 45 && me.v * MPH > 85) { c.state = 'hunt'; chase = c; lostT = stopT = 0; say('PURSUIT', `Clocked at ${me.v * MPH | 0} in a 55`, 2); } return; }
-  if (c.state === 'block') { if (c.crash > 0) stepCar(c, { thr: 0, brk: 1 }, path, dt); if (racing && !c.told && g > 0 && g < 420) { for (const o of cops) if (o.s === c.s) o.told = 1; say('ROADBLOCK', c.side > 0 ? '<<<  Keep left' : 'Keep right  >>>', 1.8); } return; }
+  if (c.state === 'block') { if (c.crash > 0) stepCar(c, { thr: 0, brk: 1 }, path, dt); if (racing && !c.told && g > 0 && g < 420) { for (const o of cops) if (o.s === c.s) o.told = 1; say('ROADBLOCK', c.side > 0 ? 'Keep left' : 'Keep right', 1.8); } return; }
   if (c.state === 'done') { autopilot(c, path, dt, 8.3, c.d < 7.6 ? 12 : 0); return; }
   // Hunt: close in, pull alongside, then slow in front of the player.
   const near = Math.abs(g) < 45, want = g > -9 && near ? clamp(me.d, -7, 7) : clamp(me.d + (g < -9 && g > -22 ? (me.d > 0 ? -2.6 : 2.6) : 0), -7, 7);
@@ -284,19 +284,13 @@ function camera(dt) {
   const u = post.U; u.sp.value = orbit || first ? 0 : clamp((v - 28) / 55, 0, 1) + burn * .5 + tow * .12; u.seed.value = clock % 10; u.nos.value = burn;
   tmp.copy(cam.position).addScaledVector(world.sun, 1000).project(cam); const vis = tmp.z < 1 ? smooth(1.5, .8, Math.max(Math.abs(tmp.x), Math.abs(tmp.y))) : 0; u.sun.value.set(tmp.x * .5 + .5, tmp.y * .5 + .5, vis * (1 - tunnelMix * .7));
 }
-const gx = $('gauge').getContext('2d'), mxc = $('map').getContext('2d'); let mapPts;
+const gx = $('gauge').getContext('2d'), mxc = $('map').getContext('2d');
 $('scan').innerHTML = [10, 15, 20, 26, 34].map(h => `<i style="height:${h}px"></i>`).join('');
 function hud() {
   const pl = place6(), racers = [...rivals.filter(r => !r.out), me].sort((a, b) => b.s - a.s), i = racers.indexOf(me), o = racers[i ? i - 1 : 1]; $('pos').innerHTML = rivals.length ? `${pl + 1}<small>/${rivals.filter(r => !r.out).length + 1}</small>` : ''; $('gap').textContent = o ? `${i ? 'Next car' : 'Lead'} ${Math.abs(o.s - me.s) | 0} m` : ''; $('time').textContent = fmt(time); $('pop').style.opacity = pops = Math.max(0, pops - .012); $('scan').style.display = cops.length ? '' : 'none'; $('tow').style.opacity = tow;
-  const hot = mode === 'race' && !opt.brake && !me.crash && me.v > 20 ? tooFast(me, path) : 0; $('bend').style.opacity = hot > 3 ? 1 : 0; if (hot > 3) { let q = 0; for (let s = 0; s < 160; s += 10) { const k = at(path.k, me.s + s); if (Math.abs(k) > Math.abs(q)) q = k; } $('bend').textContent = q > 0 ? 'BRAKE  >>>' : '<<<  BRAKE'; }
+  const hot = mode === 'race' && !opt.brake && !me.crash && me.v > 20 ? tooFast(me, path) : 0; $('bend').style.opacity = hot > 3 ? 1 : 0; if (hot > 3) { let q = 0; for (let s = 0; s < 160; s += 10) { const k = at(path.k, me.s + s); if (Math.abs(k) > Math.abs(q)) q = k; } const b = $('bend'), k = 'big glass warn ' + (q > 0 ? 'rt' : 'lt'); if (b.className !== k) { b.textContent = 'BRAKE'; b.className = k; } }
   let near = 1e9; for (const c of cops) if (c.state === 'wait' && c.s > me.s) near = Math.min(near, c.s - me.s); const n = chase ? (clock * 6 % 2 | 0) * 5 : Math.ceil(clamp(1 - near / 700, 0, 1) * 5);[...$('scan').children].forEach((e, i) => e.className = i < n ? 'on' : ''); $('flash').style.opacity = chase && set.flash ? .5 + .5 * Math.sin(clock * 12) : 0;
-  const x = gx; x.clearRect(0, 0, 580, 580); x.lineCap = 'butt'; const A = 2.35, Z = 4.7, cx = 290, cy = 290; x.fillStyle = '#0a0c11a8'; x.beginPath(); x.arc(cx, cy, 268, 0, 7); x.fill();
-  const arc = (a, b, col, w, r) => { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); x.arc(cx, cy, r, A + Z * a, A + Z * b); x.stroke(); }; arc(0, 1, '#ffffff26', 26, 232); arc(0, 1, '#ffffff1c', 12, 257); arc(0, nos, burn ? '#c8f4ff' : '#38b6ff', 12, 257); arc(.9, 1, '#ff3b3080', 26, 232); arc(0, clamp(me.rpm, 0, 1), me.rpm > .9 ? '#ff3b30' : '#ff6a2b', 26, 232);
-  x.fillStyle = x.strokeStyle = '#f6efe2'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 30px "Avenir Next"'; for (let i = 0; i <= 8; i++) { const a = A + Z * i / 8; x.lineWidth = 5; x.beginPath(); x.moveTo(cx + Math.cos(a) * 245, cy + Math.sin(a) * 245); x.lineTo(cx + Math.cos(a) * 216, cy + Math.sin(a) * 216); x.stroke(); x.fillText(i, cx + Math.cos(a) * 184, cy + Math.sin(a) * 184); }
-  x.font = 'italic 900 168px "Avenir Next Condensed"'; x.fillText(speed(me.v), cx - 8, cy + 6); x.font = '600 30px "Avenir Next"'; x.fillText(unit(), cx, cy + 96); x.fillStyle = me.shift ? '#ff6a2b' : '#f6efe2'; x.font = 'italic 900 92px "Avenir Next Condensed"'; x.fillText(me.v < -.3 ? 'R' : me.gear, cx, cy + 192); if (!me.auto) { x.font = '700 24px "Avenir Next"'; x.fillText('MANUAL', cx, cy - 92); }
-  const m = mxc; m.clearRect(0, 0, 300, 540); if (mapPts?.p !== path) { let a = 1e9, b = -1e9; for (const v of path.x) { a = Math.min(a, v); b = Math.max(b, v); } const zl = -path.z[path.n - 1], sc = Math.min(490 / zl, 250 / (b - a)); mapPts = { p: path, f: s => [150 + (at(path.x, s) - (a + b) / 2) * sc, 515 + at(path.z, s) * sc] }; }
-  m.lineJoin = 'round'; for (const [w, c] of [[14, '#0a0c11b0'], [6, '#f6efe2']]) { m.strokeStyle = c; m.lineWidth = w; m.beginPath(); for (let s = 0; s <= path.finish; s += 40) m.lineTo(...mapPts.f(s)); m.stroke(); }
-  const dot = (e, c, r) => { m.fillStyle = c; m.strokeStyle = '#0a0c11'; m.lineWidth = 4; m.beginPath(); m.arc(...mapPts.f(Math.min(e.s, path.finish)), r, 0, 7); m.fill(); m.stroke(); }; if (chase) dot(chase, '#3b7bff', 10); for (const q of rivals) if (!q.out) dot(q, '#ffd23b', 8); dot(me, '#ff6a2b', 13);
+  gauge(gx, me.rpm, nos, burn, speed(me.v), unit(), me.v < -.3 ? 'R' : me.gear, me.shift, !me.auto); strip(mxc, path, at, me, rivals, chase);
 }
 // ---- loop ----
 let last = performance.now(), slow = 0, frames = 0;

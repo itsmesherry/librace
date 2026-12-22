@@ -12,7 +12,11 @@ export function makePost(R) {
   const U = { t: { value: rt.texture }, b: { value: mip[0].texture }, bloom: { value: .1 }, sp: { value: 0 }, sun: { value: new THREE.Vector3() }, rays: { value: 0 }, nos: { value: 0 }, seed: { value: 0 }, tint: { value: new THREE.Vector3(1, 1, 1) }, sat: { value: 1.12 }, px: { value: new THREE.Vector2() } };
   const out = pass(U, `uniform sampler2D t,b; uniform float bloom,sp,rays,nos,seed,sat; uniform vec3 sun,tint; uniform vec2 px;
     void main(){ vec2 d=u-.5; float r=length(d*vec2(1.3,1.)), k=sp*smoothstep(.2,.8,r)*.08, j=fract(sin(dot(u,vec2(12.9,78.2))+seed)*43758.5); vec3 a;
-      if(k<.001){ a=texture2D(t,u).rgb; vec3 n=texture2D(t,u+vec2(px.x,0.)).rgb, s=texture2D(t,u-vec2(px.x,0.)).rgb, e=texture2D(t,u+vec2(0.,px.y)).rgb, w=texture2D(t,u-vec2(0.,px.y)).rgb, lo=min(a,min(min(n,s),min(e,w))), hi=max(a,max(max(n,s),max(e,w))); a=clamp(a+(a*4.-n-s-e-w)*.14,lo,hi); } else { a=vec3(0.); for(int i=0;i<6;i++) a+=texture2D(t,u-d*k*(float(i)+j)/6.).rgb; a/=6.; }
+      if(k<.001){ // scene pixels are larger than screen pixels: rebuild edges with a Catmull-Rom filter, sharpen, and stay inside the neighbours' range so nothing rings
+        vec2 q=u/px-.5, f=fract(q), c=floor(q)+.5, w0=f*(-.5+f*(1.-.5*f)), w1=1.+f*f*(-2.5+1.5*f), w2=f*(.5+f*(2.-1.5*f)), w3=f*f*(-.5+.5*f), wm=w1+w2, m=(c+w2/wm)*px, l=(c-1.)*px, h=(c+2.)*px;
+        vec3 o=texture2D(t,m).rgb, n=texture2D(t,vec2(m.x,l.y)).rgb, s=texture2D(t,vec2(m.x,h.y)).rgb, e=texture2D(t,vec2(l.x,m.y)).rgb, w=texture2D(t,vec2(h.x,m.y)).rgb; vec4 g=vec4(wm.x*w0.y,wm.x*w3.y,w0.x*wm.y,w3.x*wm.y); float z=wm.x*wm.y;
+        a=(o*z+n*g.x+s*g.y+e*g.z+w*g.w)/(z+g.x+g.y+g.z+g.w); a=clamp(a+(o*4.-n-s-e-w)*.11,min(o,min(min(n,s),min(e,w))),max(o,max(max(n,s),max(e,w))));
+      } else { a=vec3(0.); for(int i=0;i<6;i++) a+=texture2D(t,u-d*k*(float(i)+j)/6.).rgb; a/=6.; }
       a+=texture2D(b,u).rgb*bloom;
       if(sun.z>0.){ vec2 q=(sun.xy-u)/9.; vec3 g=vec3(0.); for(int i=0;i<8;i++) g+=texture2D(b,u+q*(float(i)+j)).rgb*(1.-float(i)*.1); a+=g*rays*sun.z*.006; }
       a*=1.22; a*=1.-.26*smoothstep(.45,1.05,r); a+=nos*vec3(.02,.09,.2)*smoothstep(.35,.9,r); gl_FragColor=vec4(a*tint,1.);
