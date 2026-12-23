@@ -75,7 +75,7 @@ const liveryMap = (() => {
   for (const sd of [0, 1]) { const Z = z => 1024 + (sd ? -z : z) * PX, Y = y => ROWS[sd] + (1.05 - y) * PX, w = (t, z, y, h, o) => word(t, Z(z), Y(y), h, o);
     w('OKTANE', -.02, .425, .100, { gap: .012 }); w('VANTA', 1.72, .735, .085, { gap: .012 }); w('SALTWIND', -.98, .40, .058, { gap: .007, font: '800' }); w('F9', 2.47, .80, .15); w('TIDEWATER', 2.46, .69, .036, { font: '800', gap: .004 }); w('MERIDIAN', -2.27, .115, .040, { font: '800', gap: .005 }); }
   const top = z => 1024 + z * PX, mid = ROWS[2] + 381; // seen from the front: the top of a letter points at the driver
-  for (const q of [-1, 1]) { bar(top(-2.62), mid + q * 14 - 3, 1.02 * PX, 6, '#00f'); word('VANTA', top(-2.20), mid + q * .56 * PX, .050, { rot: Math.PI / 2, gap: .012 }); word('KESTREL', top(.02), mid + q * .56 * PX, .055, { rot: q < 0 ? Math.PI : 0, font: '800', gap: .008 }); }
+  for (const q of [-1, 1]) { bar(top(-2.62), mid + q * 14 - 3, 1.02 * PX, 6, '#00f'); word('VANTA', top(-2.206), mid + q * .56 * PX, .046, { rot: Math.PI / 2 - q * .222, gap: .012 }); word('KESTREL', top(.27), mid + q * .54 * PX, .050, { rot: q < 0 ? Math.PI : 0, font: '800', gap: .008 }); }
   word('VANTA', top(-1.98), mid, .034, { rot: Math.PI / 2, gap: .004 }); word('VANTA', 381, ROWS[3] + (1.05 - .882) * PX, .072, { gap: .055 });
   NUMS.forEach((n, i) => { x.save(); x.translate(780 + 126 * (i + .5), ROWS[3] + 100); x.scale(.8, 1); x.font = '900 italic 170px "Avenir Next", Helvetica'; x.fillStyle = '#0f0'; x.fillText(n, -6, 6, 140); x.restore(); });
   const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; return t;

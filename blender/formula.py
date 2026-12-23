@@ -213,22 +213,20 @@ def halo():
     o.append(loft('pillar', 'satin', [[(a * .5 * w, y + b * c, z) for a, b in ((-1, .1), (-.7, .7), (0, 1), (.7, .7), (1, .1), (.6, -.6), (0, -1), (-.6, -.6))] for y, z, w, c in smooth2([Vector(q) for q in ((.625, .852, .036, .036), (.665, .78, .024, .036), (.715, .70, .024, .042), (.775, .605, .034, .060))], 1 if lo else 5)], 60))
     if not lo: o += [loft('hfin', 'satin', [[(x * a, y + b, z + c) for a, b, c in ((1.0, .012 * (y > .3), .014), (1.0, .0, .026), (.965, -.022, .032), (.965, -.020, .026), (.98, -.004, .016))] for x, y, z in P[k:-k]], 50)] + [box('hfoot', 'carbon', (.05, .11, .035), (s * .292, -.045, .640), bev=.012) for s in both]
     return o
-def dress(skin):  # fin, cameras, shut lines and small things on the skin
+def dress(skin):  # -> fin, cameras and aerials; then shut lines, gills and bolts, which lie on the skin and must not soot it when the shade is baked
     lo = C.LO; o = []; top = lambda y: onto(skin, 0, y); fin = mono([-.62, -.80, -1.05, -1.6, -2.05, -2.12], [.0, .025, .10, .215, .285, .250]); q3 = 3 if lo else 5
     o.append(loft('fin', 'paint', [[(x, y, t + h * k + (-.03 if k == 0 else 0)) for x, k in ((-.008, 0), (-.006, .5), (-.0035, 1), (.0035, 1), (.006, .5), (.008, 0))] for y in span(-.62, -2.10, 8 if lo else 24) for t, h in [(top(y), float(fin(y)))]]))
     z = top(-.30); o += [loft('tcam', 'black', [[(a * w, y, z + .045 + b * h) for a, b in rrect(0, 0, 1, 1, .5, q3)] for y, w, h in ((-.225, .050, .010), (-.24, .075, .017), (-.30, .078, .018), (-.335, .070, .012))], 40), box('tcs', 'black', (.02, .06, .05), (0, -.29, z + .015), bev=.004), box('tcl', 'band', (.13, .004, .010), (0, -.224, z + .045), bev=0)]
     for s in both: o += [arm('carbon', (s * .095, 1.86, .40), (s * .165, 1.86, .43), .030, .010, 6 if lo else 12), loft('ncam', 'black', [[(s * .185 + a * w, y, .438 + b * h) for a, b in rrect(0, 0, 1, 1, .5, q3)] for y, w, h in ((1.925, .012, .006), (1.91, .026, .014), (1.86, .029, .016), (1.81, .022, .012))], 40)]
-    if lo: return o
-    stud = lambda m, r, x, y: (lambda q: (q.data.transform(Matrix.Translation((x, y, onto(skin, x, y))) @ Matrix.Rotation(-math.pi / 2, 4, 'Y')), o.append(q)))(lathe('bolt', m, [(-.002, r), (.0012, r * .9), (.0014, .0001)], 12, 'x'))
+    if lo: return o, []
+    solid, o = o, []; stud = lambda m, r, x, y: (lambda q: (q.data.transform(Matrix.Translation((x, y, onto(skin, x, y))) @ Matrix.Rotation(-math.pi / 2, 4, 'Y')), o.append(q)))(lathe('bolt', m, [(-.002, r), (.0012, r * .9), (.0014, .0001)], 12, 'x'))
     y0 = 1.02; o += seam(skin, [(x, y0) for x in span(-.225, .225, 40)]); [o.extend(seam(skin, [(y0, q) for q in span(.24, .53, 24)], side=s)) for s in both]  # nose joint
     for s in both:
-        o += seam(skin, [(s * x, -.02 - .5 * (x - .33)) for x in span(.33, .74, 90)]); o += seam(skin, [(s * (.30 - .03 * t), -.16 - 1.55 * t) for t in span(0, 1, 240)])
-        for i in range(7):  # cooling gills
-            at = lambda x, a, b, y=-.62 - i * .075: (s * x, y + a - .10 * (x - .3), (onto(skin, s * x, y + a - .10 * (x - .3)) or 0) + b)
-            for m, P in (('gap', ((.014, .001), (-.014, .0045), (-.014, -.004), (.014, -.004))), ('paint', ((-.012, .0045), (-.030, .0008), (-.030, -.003), (-.012, -.002)))): o.append(loft('louv', m, [[at(x, a, b) for a, b in P] for x in span(.335, .52 - i * .022, 8)]))
+        o += seam(skin, [(s * x, .16 - .5 * (x - .33)) for x in span(.335, .74, 90)]); o += seam(skin, [(s * (.30 - .03 * t), -.24 - 1.47 * t) for t in span(0, 1, 240)])
+        for i in range(5): o += seam(skin, [(s * x, -.62 - i * .070 - .10 * (x - .3)) for x in span(.365, .53 - i * .020, 24)], .020)  # cooling gills
         for x, y in ((.17, 1.10), (.17, .96), (.40, .08), (.62, -.02), (.62, -.16), (.40, -.10), (.30, -.62)): stud('disc', .0055, s * x, y)
-        o.append(tube('ant', 'black', [(s * .07, .93 + .02 * s, .59), (s * .071, .93 + .02 * s, .70)], .0022, seg=6, up=(0, 1, 0)))
-    stud('caliper', .018, .14, .80); o += [tube('pitot', 'chrome', [(0, 1.10, .555), (0, 1.12, .665), (0, 1.17, .672)], .004, seg=8, up=(1, 0, 0)), box('duct', 'gap', (.16, .035, .010), (0, 1.36, top(1.36) - .001), (-.19, 0, 0), .003)]; return o
+        solid.append(tube('ant', 'black', [(s * .07, .93 + .02 * s, .59), (s * .071, .93 + .02 * s, .70)], .0022, seg=6, up=(0, 1, 0)))
+    stud('caliper', .018, .14, .80); solid += [tube('pitot', 'chrome', [(0, 1.10, .555), (0, 1.12, .665), (0, 1.17, .672)], .004, seg=8, up=(1, 0, 0)), box('duct', 'gap', (.16, .035, .010), (0, 1.36, top(1.36) - .001), (-.19, 0, 0), .003)]; return solid, o
 
 def wheel(width, front):
     lo = C.LO; w = width / 2; o = []; n = 30 if lo else 128; Ri = .240
@@ -262,14 +260,16 @@ def lift(o):  # the back of the rear wing is what the player looks at all race: 
             for v in p.vertices: a = max(.82, c[v].color[0]); c[v].color = (a, a, a, 1)
 ST = Matrix.Translation((0, .470, .565)) @ Matrix.Rotation(-.38, 4, 'X')
 def build(lo):
-    C.LO = lo; hull, skin = body(lo); parts = [hull, *front_wing(), *floor(), *rear_wing(), *suspension(), *cabin(skin), *halo(), *dress(skin)]; sw = join(steer(), 'steer')
+    C.LO = lo; hull, skin = body(lo); solid, marks = dress(skin); parts = [hull, *front_wing(), *floor(), *rear_wing(), *suspension(), *cabin(skin), *halo(), *solid]; sw = join(steer(), 'steer')
     if lo or C.PREV: sw.data.transform(ST); parts.append(sw); sw = None
     b = join(parts, 'body'); wh = [join(wheel(w, not i), n) for i, (n, w) in enumerate(zip(('wheelF', 'wheelR'), TYRE))]
-    b['W'] = 2.0; b['axles'] = [-FY, -RY]; b['tw'] = [T + .02 - (w - .24) / 2 for w in TYRE]; b['eye'] = [0, .772, -.165]; b['tipz'] = .53; return b, wh, sw
+    b['W'] = 2.0; b['axles'] = [-FY, -RY]; b['tw'] = [T + .02 - (w - .24) / 2 for w in TYRE]; b['eye'] = [0, .772, -.165]; b['tipz'] = .53; return b, wh, sw, marks and join(marks, 'marks')
 if __name__ == '__main__':
     OUT = sys.argv[sys.argv.index('--') + 1]
     for tag, lo in (('', False),) if C.PREV else (('_lo', True), ('', False)):
-        C.reset(); b, wh, sw = build(lo); tri = lambda o: sum(len(p.vertices) - 2 for p in o.data.polygons); print('CAR formula' + tag, 'body', tri(b), 'wheel', tri(wh[0]), 'steer', sw and tri(sw))
+        C.reset(); b, wh, sw, marks = build(lo); tri = lambda o: sum(len(p.vertices) - 2 for p in o.data.polygons); print('CAR formula' + tag, 'body', tri(b), 'wheel', tri(wh[0]), 'steer', sw and tri(sw))
         if C.PREV: C.preview('formula', dict(ax=(FY, RY), tyre=TYRE, tw=T), b, wh); continue
-        C.ao(b, 32 if lo else 64); lift(b); [C.ao(w, 24, .15) for w in wh]; sw and C.ao(sw, 32, .1); C.polish(b, 1 if lo else 3); bpy.ops.object.select_all(action='DESELECT'); [x.select_set(True) for x in (b, *wh, *([sw] if sw else []))]
+        C.ao(b, 32 if lo else 64); lift(b)
+        if marks: a = marks.data.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT'); a.data.foreach_set('color', np.ones(len(marks.data.vertices) * 4, np.float32)); marks.hide_render = False; b = join([b, marks], 'body'); b.data.color_attributes.active_color = b.data.color_attributes['Color']
+        [C.ao(w, 24, .15) for w in wh]; sw and C.ao(sw, 32, .1); C.polish(b, 1 if lo else 3); bpy.ops.object.select_all(action='DESELECT'); [x.select_set(True) for x in (b, *wh, *([sw] if sw else []))]
         bpy.ops.export_scene.gltf(filepath=f'{OUT}/formula{tag}.glb', export_format='GLB', use_selection=True, export_yup=True, export_texcoords=False, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False, export_extras=True)
