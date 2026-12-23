@@ -105,6 +105,19 @@ for (const k of SPORT) { delete SH[k + '_lo'].parts.lens; delete SH[k + '_lo'].p
   const plain = g => { g = g.toNonIndexed(); g.deleteAttribute('uv'); return g; };
   SH.cop = { ...S, parts: { ...S.parts, paint: p, trim: mergeGeometries([S.parts.trim.toNonIndexed(), flat(box(1.12, .03, .22, 0, 1.475, .36), 0x0b0b0d)]), red: plain(box(.52, .09, .2, -.28, 1.53, .36)), blue: plain(box(.52, .09, .2, .28, 1.53, .36)) } };
 }
+// Drop triangles nobody can see: no surface may move further than `err` metres, and shading, colour and material count as movement too.
+// The work takes two seconds, so its result lives in models/slim.bin: [corners before, corners after, corners...] per part. If a model changes, start with ?slim to write it afresh.
+const slimmable = files.flatMap(f => { const { paint, glass, ...rest } = SH[f].parts, mine = SPORT.includes(f); return [...(mine ? [] : [[paint, .004, 60], [glass, .004, 60]]), ...[...Object.values(rest), ...(SH[f].wheel || []).flatMap(q => Object.values(q))].map(g => [g, mine ? .001 : .004, 4])].filter(q => q[0]?.index); }); // glossy paint shows every ripple: the player's stays whole, the rest may barely bend
+if (/slim/.test(location.search)) {
+  const { MeshoptSimplifier: MO } = await import('three/addons/libs/meshopt_simplifier.module.js'); await MO.ready;
+  window.SLIM = slimmable.flatMap(([g, err, nw]) => {
+    const A = g.attributes, n = A.position.count, v = new Float32Array(n * 10), w = err * 4, N = err * nw; for (let i = 0; i < n; i++) v.set([A.normal.getX(i), A.normal.getY(i), A.normal.getZ(i), A.color.getX(i), A.color.getY(i), A.color.getZ(i), A.rm.getX(i), A.rm.getY(i), A.rm.getZ(i), A.rm.getW(i)], i * 10);
+    const [out] = MO.simplifyWithAttributes(new Uint32Array(g.index.array), new Float32Array(A.position.array), 3, v, 10, [N, N, N, w, w, w, w, w, w, err * 50], null, 0, err, ['ErrorAbsolute']); return [g.index.count, out.length, ...out];
+  });
+} else {
+  const a = new Uint32Array(await (await fetch(new URL('../models/slim.bin', import.meta.url))).arrayBuffer()); let p = 0;
+  for (const [g] of slimmable) { const was = a[p++], n = a[p++], ix = a.subarray(p, p += n); if (was !== g.index.count) { console.error('models/slim.bin is out of date: cars drawn in full'); break; } g.setIndex(new THREE.BufferAttribute(ix.slice(), 1)); }
+}
 const flameM = new THREE.MeshBasicMaterial({ color: new THREE.Color(.8, 2.2, 7), transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false });
 const glow = m => { m.vertexColors = true; m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float c = saturate(dot(normal, normalize(vViewPosition))); totalEmissiveRadiance *= vColor.r * (.25 + 1.9 * c * c * c); totalEmissiveRadiance.gb += totalEmissiveRadiance.r * .10 * c * c * c * vColor.r; }'); }; m.customProgramCacheKey = () => 'glow'; return m; }; // light guides: a hot core falling to deep red at the edges, and housings that glow faintly
 const tailBase = std(0x5a0505, .3, 0, { envMapIntensity: .5, emissive: 0xff0410, emissiveIntensity: .5 }), tlensMat = clear(std(0x1c0000, .04, 0, { transparent: true, opacity: .46, envMapIntensity: .3, depthWrite: false }), false, .22);
