@@ -2,7 +2,14 @@
 # Blender -b -P blender/places.py -- models [size] [samples]      -> places.glb, b_place.bc3.gz
 # The materials, the shape helpers and the bake are roadside.py's: its first and last part run here around a different list of objects.
 import os; src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'roadside.py')).read(); __file__ = os.path.abspath(__file__)
-exec(src[:src.index("house('coast0'")])
+head = src[:src.index("house('coast0'")]
+for a, b in (("noise(1.6, 7, (3, 3, .22), .5, .78), .55 * wear", "noise(1.6, 7, (3, 3, .16), .44, .72), .8 * wear"), ("noise(.55, 9, lo=.665, hi=.675), wear", "noise(.55, 9, lo=.61, hi=.63), wear * .8"), ("noise(1.1, 8, lo=.52, hi=.7), .7 * wear", "noise(1.1, 8, lo=.46, hi=.66), 1.1 * wear")): assert a in head; head = head.replace(a, b)   # an old town: rain-streaked, plaster gone in patches, lichen on the tiles
+a = "    if kind == 'stone':"; assert a in head; head = head.replace(a, '''    if kind == 'sheet':
+        u = math_('DIVIDE', along, .16); fu = math_('ABSOLUTE', math_('SUBTRACT', math_('FRACT', u), .5)); wn = nd.new('ShaderNodeTexWhiteNoise'); wn.noise_dimensions = '2D'; cb = nd.new('ShaderNodeCombineXYZ'); ln.new(math_('FLOOR', math_('DIVIDE', along, 1.12)), cb.inputs[0]); ln.new(math_('FLOOR', math_('DIVIDE', Z, 2.6)), cb.inputs[1]); ln.new(cb.outputs[0], wn.inputs['Vector'])
+        k = mix(dark(.62), dark(1.15), wn.outputs[0]); k = mix(k, dark(.6), noise(.7, 6)); lap = math_('POWER', math_('FRACT', math_('DIVIDE', Z, 2.6)), 3); rust = mix([.17, .062, .024, 1], [.055, .024, .014, 1], noise(5, 8))
+        k = mix(k, rust, math_('MULTIPLY', math_('ADD', math_('MULTIPLY', noise(1.4, 9, (2.6, 2.6, .2), .47, .66), .8), math_('MULTIPLY', lap, math_('MULTIPLY', noise(2.2, 6, (3, 3, .3), .42, .6), .8))), wear)); k = mix(k, [.02, .018, .016, 1], math_('MULTIPLY', math_('POWER', math_('MULTIPLY', fu, 2), 3), .55)); k = mix(k, D, math_('MULTIPLY', math_('SUBTRACT', 1.6, Z), .3))
+''' + a)
+exec(head)
 rnd = __import__('random').Random(4); G = mat('steel', 0x7c8284, wear=.55); GD = mat('steel', 0x565b5e, wear=.8); WD = mat('wood', 0x5d4632); CON = mat('plaster', 0x9a978e, wear=.8)
 def quad(c, u, v, m):   # a flat patch: centre, half width and half height as vectors
     from mathutils import Vector; c, u, v = map(Vector, (c, u, v)); return obj([tuple(c - u - v), tuple(c + u - v), tuple(c + u + v), tuple(c - u + v)], [(0, 1, 2, 3)], m)
@@ -11,29 +18,45 @@ def lathe(prof, m, n=24, x=0, y=0, z=0, cap=False):   # prof: (radius, height)
     o = obj(V, F, m); o.location = (x, y, z)
     for f in o.data.polygons: f.use_smooth = True
     return o
-def windows(w, d, z0, floors, step, shut, frame, ww=.95, hh=1.45, cx=0, cy=0, skip=0):   # painted on flat: a frame, dark glass, shutters. Cheap enough for a whole town
-    SH = mat('wood', shut) if shut else None; FR = mat('plaster', frame, wear=.2)
+def windows(w, d, z0, floors, step, shut, frame, ww=.95, hh=1.45, cx=0, cy=0, skip=.05):   # painted on flat: a frame, dark glass in the shade of its lintel, shutters open, shut or gone, a railed balcony now and then. Cheap enough for a whole town
+    SH = [mat('wood', shut, wear=1), mat('wood', sum(int((shut >> k & 255) * .72 + 34) << k for k in (16, 8, 0)), wear=1)] if shut else None; FR = mat('plaster', frame, wear=.7); DK = mat('steel', 0x0c0c0c, wear=0); IR = mat('steel', 0x24262a, wear=.6); CL = [mat('plaster', c, wear=.1) for c in (0xd8d6d0, 0x8c9aa8, 0xa8786c)]
     for ax, L, D in ((0, w, d), (1, d, w)):
         k = int((L - 1.4) / step); xs = [(i - (k - 1) / 2) * step for i in range(k)]
         for s in (-1, 1):
+            tall = rnd.choice(xs) if xs else 0
             for f in range(floors):
                 for x in xs:
                     if rnd.random() < skip: continue
-                    z = z0 + f * 3.2 + .95 + hh / 2; p = lambda a, b, zz: (cx + a, cy + s * (D / 2 + b), zz) if ax == 0 else (cx + s * (D / 2 + b), cy + a, zz); U = lambda q: (q * -s, 0, 0) if ax == 0 else (0, q * s, 0)
-                    quad(p(x, .03, z), U(ww / 2 + .14), (0, 0, hh / 2 + .14), FR); quad(p(x, .05, z), U(ww / 2), (0, 0, hh / 2), GLASS)
-                    if SH and rnd.random() < .85:
-                        for e in (-1, 1): quad(p(x + e * (ww / 2 + .3), .07, z), U(.27), (0, 0, hh / 2 + .03), SH)
+                    door = SH and x == tall and f % 2 == 0; H = hh + (.75 if door else 0); z = z0 + f * 3.2 + (.2 if door else .95) + H / 2; p = lambda a, b, zz: (cx + a, cy + s * (D / 2 + b), zz) if ax == 0 else (cx + s * (D / 2 + b), cy + a, zz); U = lambda q: (q * -s, 0, 0) if ax == 0 else (0, q * s, 0); up = (0, 0, H / 2); t = rnd.random()
+                    quad(p(x, .03, z - .03), U(ww / 2 + .13), (0, 0, H / 2 + .13), FR)
+                    if SH and t < .22: quad(p(x, .06, z), U(ww / 2), up, rnd.choice(SH)); quad(p(x, .07, z), U(.02), up, DK)
+                    else:
+                        quad(p(x, .05, z), U(ww / 2), up, GLASS); quad(p(x, .06, z + H / 2 - .09), U(ww / 2), (0, 0, .09), DK); quad(p(x, .06, z - .05), U(.035), (0, 0, H / 2 - .05), FR)
+                        if t < .38: quad(p(x - ww * .24, .058, z - .1), U(ww * .22), (0, 0, H / 2 - .1), CL[0])   # a curtain
+                        if SH and rnd.random() < .85:
+                            c = rnd.choice(SH)
+                            for e in (-1, 1):
+                                if rnd.random() < .94: quad(p(x + e * (ww / 2 + .3), .07, z), U(.27), (0, 0, H / 2 + .03), c)
+                    if door:
+                        b = box(*((2.3, .8, .14) if ax == 0 else (.8, 2.3, .14)), *p(x, .4, z0 + f * 3.2 + .02), FR)
+                        for h in (.55, 1.05): quad(p(x, .8, z0 + f * 3.2 + h), U(1.15), (0, 0, .025), IR)
+                        for q in range(8): quad(p(x - 1.1 + q * .314, .8, z0 + f * 3.2 + .6), U(.018), (0, 0, .46), IR)
+                    elif SH and t > .93:
+                        for q in range(4): quad(p(x - .7 + q * .46, .3, z - H / 2 - .5), U(.19), (0, 0, .28 + .1 * (q % 2)), CL[(q + f) % 3])   # washing on a line
 def hip(w, d, h, rise, m, over=.5, ridge=.45, cx=0, cy=0):   # tiled roof with four slopes
     W, D = w / 2 + over, d / 2 + over; r = max(0, W - D) + ridge if w >= d else ridge; q = ridge if w >= d else max(0, D - W) + ridge
     obj([(cx + a * W, cy + b * D, h) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] + [(cx + a * r, cy + b * q, h + rise) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7), (3, 2, 1, 0)], m)
 def block(name, w, d, floors, wall, roof, shut, wing=None, base=0x8a7f70, frame=0xd8d0c0, tex=.62):   # a town house, plain enough to stand in hundreds
-    W = mat('plaster', wall); RF = mat('tile', roof); h = floors * 3.2 + .8; box(w, d, h, 0, 0, 0, W); box(w + .14, d + .14, 2.9, 0, 0, 0, mat('stone', base)); box(w + .5, d + .5, .3, 0, 0, h - .3, W); hip(w, d, h, min(w, d) * .27, RF); windows(w, d, 3.2, floors - 1, 2.35, shut, frame); windows(w, d, 0, 1, 3.4, 0, 0x4a3a2c, 1.5, 1.7)
+    W = mat('plaster', wall, wear=1); RF = mat('tile', roof); h = floors * 3.2 + .8; box(w, d, h, 0, 0, 0, W); box(w + .14, d + .14, 2.9, 0, 0, 0, mat('stone', base)); box(w + .5, d + .5, .3, 0, 0, h - .3, W); hip(w, d, h, min(w, d) * .27, RF); windows(w, d, 3.2, floors - 1, 2.35, shut, frame); windows(w, d, 0, 1, 3.4, 0, 0x4a3a2c, 1.5, 1.7)
     for x, y in ((w * .25, d * .1), (-w * .3, -d * .15)): box(.8, .6, min(w, d) * .27 + .9, x, y, h, W); box(1, .8, .15, x, y, h + min(w, d) * .27 + .9, mat('stone', base))
     if wing: a, b, f = wing; H = f * 3.2 + .8; X, Y = w / 2 + a / 2 - .01, (d - b) / 2; box(a, b, H, X, Y, 0, W); hip(a, b, H, min(a, b) * .27, RF, cx=X, cy=Y); windows(a, b, 3.2, f - 1, 2.35, shut, frame, cx=X, cy=Y)
     done(name, tex)
 # --- the old town and the terraces (front faces -y here, +z in the game) ---
-block('old0', 13, 11, 5, 0xd9b183, 0x9c4f2e, 0x3f5a4a); block('old1', 11, 12, 4, 0xe6dcc6, 0xa8582f, 0x55606a, (7, 8, 3)); block('old2', 16, 11, 6, 0xc98f6c, 0x8f452a, 0x6a4a34); block('old3', 10, 10, 3, 0xe9e4d8, 0xb0633c, 0x3c5f86, (6, 7, 2))
-block('villa0', 13, 9, 3, 0xf4efe4, 0xb5613a, 0x4c7f86, (6, 7, 2), frame=0xf4efe4); block('villa1', 11, 9, 3, 0xe0a860, 0xa8532f, 0x3f6a4a, (5, 6, 1)); block('villa2', 10, 8, 4, 0xe4b8a0, 0xa85a38, 0x5a7a62)
+block('old0', 13, 11, 5, 0xc4a884, 0x7d4c37, 0x3a4a40); block('old1', 11, 12, 4, 0xd2c8b4, 0x87573f, 0x4c545a, (7, 8, 3)); block('old2', 16, 11, 6, 0xad8468, 0x6e4434, 0x54402f); block('old3', 10, 10, 3, 0xcfc8ba, 0x8f6249, 0x44586c, (6, 7, 2))
+W = mat('plaster', 0xb8ac98, wear=1); box(12, 12, 16.4, 0, 0, 0, W); box(12.14, 12.14, 2.9, 0, 0, 0, mat('stone', 0x7d7466)); windows(12, 12, 3.2, 4, 2.35, 0x5a5548, 0xc4bba8); windows(12, 12, 0, 1, 3.4, 0, 0x4a3a2c, 1.5, 1.7)   # one with a roof terrace, a water tank and a stair head, among all the hips
+for x, y, a, b in ((0, -5.85, 12.2, .3), (0, 5.85, 12.2, .3), (-5.85, 0, .3, 12.2), (5.85, 0, .3, 12.2)): box(a, b, 1, x, y, 16.4, W)
+box(3.2, 3.6, 2.5, -3.6, 3.4, 16.4, W); box(3.5, 3.9, .18, -3.6, 3.4, 18.9, mat('tile', 0x7d5540)); cyl(.8, .8, 1.5, 3.6, 3.8, 16.9, mat('steel', 0x8a8f90, wear=1), 12); bar((-4.5, -4, 16.4), (-4.5, -4, 18.4), .08, GD); bar((4.5, -4, 16.4), (4.5, -4, 18.4), .08, GD); [quad((x, -4, 17.8), (.55, 0, 0), (0, 0, .5), mat('plaster', c, wear=.1)) for x, c in ((-3.4, 0xd8d6d0), (-2, 0xa8786c), (-.8, 0xd8d6d0), (1.2, 0x8c9aa8), (2.8, 0xd8d6d0))]; done('old4', .62)
+block('villa0', 13, 9, 3, 0xe2dac8, 0x8c5a42, 0x47686a, (6, 7, 2), frame=0xe2dac8); block('villa1', 11, 9, 3, 0xc9a878, 0x80503a, 0x44584a, (5, 6, 1)); block('villa2', 10, 8, 4, 0xcba693, 0x865442, 0x52665a)
 def arches(n, w, h, t, x0, y, m, step):   # a row of round arches in a wall t thick, opening w wide
     for i in range(n):
         x = x0 + i * step; P = [(x + w / 2 * math.cos(a), h + w / 2 * math.sin(a)) for a in [math.pi * k / 8 for k in range(9)]]; top = h + w / 2 + .5
@@ -51,13 +74,13 @@ def bell(x, y, w, h, wall, roof, z=0, dome=False):   # bell tower with an open t
     else: hip(w, w, Z + w * .95 + .8, w * 1.1, mat('tile', roof), .15, .05, x, y)
     return Z + w * 2
 # basilica: nave, transept, drum and dome, two bell towers
-W = mat('plaster', 0xdccdb0); T = mat('stone', 0xa09480); box(18, 40, 20, 0, 4, 0, W); hip(18, 40, 20, 6, mat('tile', 0x96492b), .6, .3, 0, 4); box(38, 14, 18, 0, 10, 0, W); hip(38, 14, 18, 5, mat('tile', 0x96492b), .6, .3, 0, 10); box(26, 4, 24, 0, -17, 0, W); box(27, 4.6, .8, 0, -17, 23.6, T); box(27, 4.6, .6, 0, -17, 12, T); obj([(-9, -19.2, 24.4), (9, -19.2, 24.4), (0, -19.2, 30), (-9, -15, 24.4), (9, -15, 24.4), (0, -15, 30)], [(0, 1, 2), (4, 3, 5), (1, 4, 5, 2), (3, 0, 2, 5)], W)
-cyl(8.6, 8.6, 12, 0, 10, 18, W, 24); cyl(9.1, 9.1, .8, 0, 10, 29.4, T, 24); cyl(9, 9, .6, 0, 10, 23.6, T, 24); lathe([(8.7 * math.cos(a) + .0, 11 * math.sin(a)) for a in [k * math.pi / 26 for k in range(13)]], mat('slate', 0x5f8a7c), 24, 0, 10, 30.2); cyl(1.5, 1.5, 4, 0, 10, 40.6, W, 12); lathe([(1.7, 0), (1.3, 1), (.1, 2.6)], mat('slate', 0x5f8a7c), 12, 0, 10, 44.6)
+W = mat('plaster', 0xdccdb0); T = mat('stone', 0xa09480); box(18, 40, 20, 0, 4, 0, W); hip(18, 40, 20, 6, mat('tile', 0x7a4a36), .6, .3, 0, 4); box(38, 14, 18, 0, 10, 0, W); hip(38, 14, 18, 5, mat('tile', 0x7a4a36), .6, .3, 0, 10); box(26, 4, 24, 0, -17, 0, W); box(27, 4.6, .8, 0, -17, 23.6, T); box(27, 4.6, .6, 0, -17, 12, T); obj([(-9, -19.2, 24.4), (9, -19.2, 24.4), (0, -19.2, 30), (-9, -15, 24.4), (9, -15, 24.4), (0, -15, 30)], [(0, 1, 2), (4, 3, 5), (1, 4, 5, 2), (3, 0, 2, 5)], W)
+cyl(8.6, 8.6, 12, 0, 10, 18, W, 24); cyl(9.1, 9.1, .8, 0, 10, 29.4, T, 24); cyl(9, 9, .6, 0, 10, 23.6, T, 24); lathe([(8.7 * math.cos(a) + .0, 11 * math.sin(a)) for a in [k * math.pi / 26 for k in range(13)]], mat('slate', 0x5f7f74), 24, 0, 10, 30.2); cyl(1.5, 1.5, 4, 0, 10, 40.6, W, 12); lathe([(1.7, 0), (1.3, 1), (.1, 2.6)], mat('slate', 0x5f7f74), 12, 0, 10, 44.6)
 for q in range(12): a = q * math.pi / 6; o = quad((8.66 * math.cos(a), 10 + 8.66 * math.sin(a), 26.5), (-.7 * math.sin(a), .7 * math.cos(a), 0), (0, 0, 1.7), GLASS); box(.7, .7, 5.4, 9 * math.cos(a + .26), 10 + 9 * math.sin(a + .26), 24.2, T, a + .26)
-for s in (-1, 1): bell(s * 12.4, -16.6, 6, 27, 0xdccdb0, 0x5f8a7c, dome=True); [quad((s * 9.06, y, 13), (0, s * .9, 0), (0, 0, 3), GLASS) for y in (-9, -4, 1)]; [quad((s * 19.06, y, 11), (0, s * .9, 0), (0, 0, 3), GLASS) for y in (7, 13)]
+for s in (-1, 1): bell(s * 12.4, -16.6, 6, 27, 0xdccdb0, 0x5f7f74, dome=True); [quad((s * 9.06, y, 13), (0, s * .9, 0), (0, 0, 3), GLASS) for y in (-9, -4, 1)]; [quad((s * 19.06, y, 11), (0, s * .9, 0), (0, 0, 3), GLASS) for y in (7, 13)]
 for x in (-7.5, 0, 7.5): box(3.6 if x else 4.6, .3, 6 if x else 8, x, -19.05, 0, mat('wood', 0x3a2618))
 bpy.context.view_layer.update(); quad((0, -19.06, 18), (2.2, 0, 0), (0, 0, 2.6), GLASS); done('dome', .5)
-bell(0, 0, 6.5, 32, 0xc99a6c, 0x9c4f2e); done('camp', .6)
+bell(0, 0, 6.5, 32, 0xb8946c, 0x7d4c37); done('camp', .6)
 # chapel on the headland: white, blue dome, bell gable
 W = mat('plaster', 0xf6f1e6); box(8, 14, 6, 0, 0, 0, W); hip(8, 14, 6, 2.4, mat('tile', 0xb5613a), .4, .2); cyl(3.4, 3.4, 3.2, 0, 3, 6, W, 20); cyl(3.7, 3.7, .3, 0, 3, 9, mat('stone', 0x9a8e7a), 20); lathe([(3.5 * math.cos(a), 3.8 * math.sin(a)) for a in [k * math.pi / 20 for k in range(11)]], mat('tile', 0x2f6f9c), 20, 0, 3, 9.3); bell(-5.6, -4.6, 3.2, 12, 0xf6f1e6, 0xb5613a); box(1.8, .2, 3.2, 0, -7.05, 0, mat('wood', 0x2f5f86)); quad((0, -7.03, 4.8), (.6, 0, 0), (0, 0, .6), GLASS)
 for s in (-1, 1): [quad((s * 4.03, y, 3.4), (0, s * .4, 0), (0, 0, 1), GLASS) for y in (-4, 0, 4)]
@@ -88,7 +111,7 @@ for x in (-3.6, 3.6):
     for y in (-4.1, 4.1): box(.2, .2, 3.4, x, y, -.4, GD)
     box(.4, 8.6, .3, x, 0, -.25, WD)
 done('logs', 1.0)
-R1 = mat('steel', 0x8a5a44, wear=1); PL = mat('plank', 0x7a5a3c); TR = mat('wood', 0x5a4330); w, d = 34, 13   # open-fronted mill shed, saw line inside
+R1 = mat('sheet', 0x7a5646, wear=1); PL = mat('plank', 0x7a5a3c); TR = mat('wood', 0x5a4330); w, d = 34, 13   # open-fronted mill shed, saw line inside
 for x in np.arange(-w / 2, w / 2 + .1, w / 6):
     for y in (-d / 2, d / 2): box(.4, .4, 6.2, x, y, -.6, TR)
     bar((x, -d / 2 - 1, 5.6), (x, 0, 8.6), .22, TR); bar((x, d / 2 + 1, 5.6), (x, 0, 8.6), .22, TR); box(.25, d, .3, x, 0, 5.3, TR); bar((x, 0, 5.4), (x, 0, 8.5), .2, TR)
@@ -132,10 +155,10 @@ for j in range(12):
     M = RW[j // 3 % 2]
     for q in range(3): (a, b), (c, e) = P3[q], P3[(q + 1) % 3]; bar((a, b, j * 2), (a, b, j * 2 + 2), .1, M); bar((a, b, j * 2), (c, e, j * 2 + 2), .06, M); bar((a, b, j * 2), (c, e, j * 2), .06, M)
 done('mast', 1.0)
-W = mat('steel', 0xd6d2c6, wear=.75)   # salt works: tall shed, silo, conveyor up to the top of a heap
-box(22, 13, 9, 0, 0, -.4, W); [box(.12, 13.1, 9, x, 0, -.4, GD) for x in (-11, -5.5, 0, 5.5, 11)]; L = math.hypot(7, 2.6)
-for s in (-1, 1): o = box(23, L, .12, 0, 0, 0, mat('steel', 0xa8584a, wear=.9)); o.rotation_euler = (-s * math.atan(2.6 / 7), 0, 0); o.location = (0, s * 3.4, 9.95)
-obj([(-11, -6.5, 8.6), (-11, 6.5, 8.6), (-11, 0, 11), (11, -6.5, 8.6), (11, 6.5, 8.6), (11, 0, 11)], [(1, 0, 2), (3, 4, 5)], W); box(5, .1, 5, -4, -6.56, 0, GD); box(3, .1, 3, 5, -6.56, 0, mat('plank', 0x4f6a78)); [quad((x, -6.56, 6.8), (.9, 0, 0), (0, 0, .5), GLASS) for x in (-8, -4, 0, 4, 8)]
+W = mat('steel', 0xd6d2c6, wear=.75); CR = mat('sheet', 0xb4aea0, wear=1)   # salt works: tall shed, silo, conveyor up to the top of a heap
+box(22, 13, 9, 0, 0, -.4, CR); box(22.1, 13.1, 1.5, 0, 0, -.4, CON); [box(.12, 13.1, 9, x, 0, -.4, GD) for x in (-11, -5.5, 0, 5.5, 11)]; L = math.hypot(7, 2.6)
+for s in (-1, 1): o = box(23, L, .12, 0, 0, 0, mat('sheet', 0x8a5648, wear=1)); o.rotation_euler = (-s * math.atan(2.6 / 7), 0, 0); o.location = (0, s * 3.4, 9.95)
+obj([(-11, -6.5, 8.6), (-11, 6.5, 8.6), (-11, 0, 11), (11, -6.5, 8.6), (11, 6.5, 8.6), (11, 0, 11)], [(1, 0, 2), (3, 4, 5)], CR); box(5, .1, 5, -4, -6.56, 0, GD); box(3, .1, 3, 5, -6.56, 0, mat('plank', 0x4f6a78)); [quad((x, -6.56, 6.8), (.9, 0, 0), (0, 0, .5), GLASS) for x in (-8, -4, 0, 4, 8)]
 cyl(2.6, 2.6, 13, 15, 2, -.4, W, 18); cyl(2.7, .3, 1.6, 15, 2, 12.6, GD, 18); bar((12, -2, 1), (34, -2, 12.5), 1.2, GD, 1.0)
 for x, h in ((18, 4), (25, 7.6), (32, 11.2)): [bar((x + e * 1.2, -2 + y * 1.4, -.5), (x, -2, h), .16, GD) for e in (-1, 1) for y in (-1, 1)]
 done('works', .7)
