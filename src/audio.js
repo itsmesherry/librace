@@ -35,6 +35,7 @@ const ENG = {
   4: { bank: '01101001', pipe: [74, 88], form: [150, 480, 1500], rough: .14, bite: .65, idle: 800, red: 7000 },
   5: { bank: '0101010101', pipe: [140, 149], form: [420, 1250, 3100], rough: .06, bite: 1, idle: 1050, red: 8900 },
   6: { bank: '010101010101', pipe: [165, 172], form: [520, 1500, 3700], rough: .035, bite: 1, idle: 1100, red: 9300 },
+  7: { bank: '0101010101', pipe: [210, 222], form: [640, 1900, 4300], rough: .03, bite: 1.15, idle: 3600, red: 14800 }, // the formula car: ten small cylinders that scream
 };
 const BANDS = [1500, 3000, 5000, 7600], engines = {};
 export const engineRpm = (voice, r) => { const e = ENG[voice] || ENG[4]; return lerp(e.idle, e.red, clamp((r - .13) / .87, 0, 1.03)); };
@@ -171,6 +172,8 @@ const SONGS = {
     form: [[8, 'pa'], [8, 'pahk'], [32, 'kshbpa'], [16, 'kshobpal'], [16, 'pl'], [8, 'psa'], [32, 'kshobpal']] },
   city: { vol: 1.3, bpm: 124, root: 42, scale: 'phr', prog: [0, 0, 1, 0, 0, 0, 5, 6], k: 'x...x...x...x...', s: '....c.......c...', h: 'xx.xxx.xxx.xxx.x', o: '..x...x...x...x.', bass: '0.07.0.10.07.041', arp: '0..4..7..4..2.4.', stab: 'x..x......x.....', lead: ['7.....8.7...5...', '4...............', '7.....8.b...9...', '8...7...........'], tone: ['sawtooth', 'square', 'sawtooth'], swing: 0, acid: 1,
     form: [[8, 'kh'], [8, 'khb'], [16, 'kshoba'], [8, 'kshobcp'], [16, 'kshobcal'], [8, 'pal'], [8, 'psbh'], [16, 'kshobcpal']] },
+  ring: { bpm: 138, root: 45, scale: 'min', prog: [0, 0, 5, 6, 0, 0, 3, 4], k: 'x...x...x...x.x.', s: '....x.......x...', h: 'xxx.xxx.xxx.xxxx', o: '..x...x...x...x.', bass: '0.00.0.70.00.4.7', arp: '0.7.4.7.9.7.4.2.', stab: 'x.....x.....x...', lead: ['0...4...7.......', '9..8..7...4.....', '5...7...9.......', '8...6...4.......', '7...9...b.......', 'b..9..7...9.....', 'a...9...7...5...', '7...........4.5.'], tone: ['sawtooth', 'sawtooth', 'square'], swing: 0,
+    form: [[4, 'pak'], [4, 'pakh'], [16, 'kshba'], [8, 'kshobcp'], [16, 'kshobcal'], [4, 'pa'], [4, 'pksh'], [16, 'kshobcpal']] },
   mesa: { bpm: 98, root: 40, scale: 'dor', prog: [0, 0, 3, 0, 0, 6, 3, 0], k: 'x.....x.x.......', s: '....x.......x...', h: 'x..xx..xx..xx..x', o: '................', t: '..........x..xx.', bass: '0..0..2.3..2..6.', arp: '0...4..6....4...', stab: 'x.....x...x.....', lead: ['4..6..7.....6...', '4..3..2.........', '7..9..a.....9...', '7..6..4.........', '4..6..7..9......', 'b...9...7.6.....', '4..3..2..3..4...', '0...............'], tone: ['sawtooth', 'triangle', 'sawtooth'], swing: .3, fuzz: 1,
     form: [[4, 'ta'], [4, 'kta'], [16, 'kshbta'], [8, 'kshbcp'], [16, 'kshbctl'], [8, 'pal'], [4, 'tkb'], [16, 'kshbctpl']] },
 };
@@ -211,4 +214,4 @@ export function musicTick(sc) {
   if (decks[0].dead && now > decks[0].dead + 1) decks.shift();
 }
 // For the offline checks: what each engine should sound at.
-export const firing = (voice, r) => engineRpm(voice, r) / 60 * voice;
+export const firing = (voice, r) => engineRpm(voice, r) / 60 * ENG[voice].bank.length / 2;
