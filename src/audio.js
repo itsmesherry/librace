@@ -35,7 +35,6 @@ const ENG = {
   4: { bank: '01101001', pipe: [74, 88], form: [150, 480, 1500], rough: .14, bite: .65, idle: 800, red: 7000 },
   5: { bank: '0101010101', pipe: [140, 149], form: [420, 1250, 3100], rough: .06, bite: 1, idle: 1050, red: 8900 },
   6: { bank: '010101010101', pipe: [165, 172], form: [520, 1500, 3700], rough: .035, bite: 1, idle: 1100, red: 9300 },
-  7: { bank: '0101010101', pipe: [210, 222], form: [640, 1900, 4300], rough: .03, bite: 1.15, idle: 3600, red: 14800 }, // the formula car: ten small cylinders that scream
 };
 const BANDS = [1500, 3000, 5000, 7600], engines = {};
 export const engineRpm = (voice, r) => { const e = ENG[voice] || ENG[4]; return lerp(e.idle, e.red, clamp((r - .13) / .87, 0, 1.03)); };
@@ -126,9 +125,10 @@ export function driveAudio(c, live, env = {}) {
     }
     gate(amb.whistle.g, L * spool * .028); set(amb.whistle.r, .8 + spool * 1.5);
   }
-  const sl = live && !c.air && v > 6 && !c.off ? clamp((c.skid || 0) * .5 + Math.max(0, Math.abs(c.slip || 0) - .1) * 1.8 + ((c.brk || 0) > .8 ? .18 : 0), 0, 1) : 0, q = clamp(damp, 0, 1);
+  const sl = live && !c.air && v > 6 && !c.off ? clamp((c.skid || 0) * .5 + Math.max(0, Math.abs(c.slip || 0) - .1) * 1.8 + smooth(.8, 1.02, c.use || 0) * smooth(14, 26, v) * .2 /* the tyres sing before they let go */ + (c.abs || 0) * (.16 + .24 * (now * 11 % 1 < .5)) /* anti-lock chatter */, 0, 1) : 0, q = clamp(damp, 0, 1);
   gate(amb.squeal.g, sl * (1 - q * .85) * .3, .05); set(amb.squeal.r, .86 + sl * .22 + v * .0016, .08); gate(amb.hiss.g, (sl * .45 * q + L * q * clamp(v / 60, 0, 1) * .22), .06);
-  { const flap = c.flat && !c.air ? clamp(v / 20, 0, 1) * (.2 + .5 * (now * v * .46 % 1 < .4)) : 0; gate(amb.gravel.g, L * Math.max(flap, c.off && !c.air ? clamp(v / 25, 0, 1) * .5 : 0), flap ? .012 : .04); } set(amb.gravel.r, c.flat ? .45 : .7 + v * .012); // loose verge, or a flat tyre slapping round gate(amb.scrape.g, L * (c.scrape && v > 2 ? .2 + clamp(v / 60, 0, 1) * .25 : 0), .03); set(amb.scrape.r, .8 + v * .006);
+  { const flap = c.flat && !c.air ? clamp(v / 20, 0, 1) * (.2 + .5 * (now * v * .46 % 1 < .4)) : 0; gate(amb.gravel.g, L * Math.max(flap, c.off && !c.air ? clamp(v / 25, 0, 1) * .5 : 0), flap ? .012 : .04); } set(amb.gravel.r, c.flat ? .45 : .7 + v * .012);
+  gate(amb.scrape.g, L * (c.scrape && v > 2 ? .2 + clamp(v / 60, 0, 1) * .25 : 0), .03); set(amb.scrape.r, .8 + v * .006); // loose verge or a flat tyre slapping round; metal along the rail
   gate(amb.wind.g, L * clamp(v / 85, 0, 1.15) ** 2 * .32 * (1 - tunnel * .4)); set(amb.wind.f, 350 + v * 26); gate(amb.road.g, L * (c.air ? 0 : clamp(v / 60, 0, 1) * .3)); set(amb.road.f, 140 + v * 3);
   gate(amb.rain.g, rain * (1 - tunnel) * .3, .15); gate(amb.jet.g, L * burn * .4, .06); gate(wet, L * (tunnel * .55 + (1 - tunnel) * echo * .13), .12); // buildings throw a little of it back
   // passing cars: nearest four, each kept on the same voice from frame to frame
