@@ -1,6 +1,6 @@
 # Turns Poly Haven photo scans (CC0, polyhaven.com) into game art. Run: Blender -b -P blender/scans.py -- <folder with the downloads> <outdir>
 # s_<name>.png: R = brightness (mean .5), GB = surface normal xy. c_<name>.jpg: colour divided by brightness, halved, so the game's own tints survive.
-# sky_<name>.jpg: upper half of the sky, sun turned to u = .5, brightness scaled to mean 1 and stored as sqrt(c / (1 + c)).
+# sky_<name>.jpg: upper half of the sky, sun turned to u = .5, brightness scaled to mean 1 and stored as log2(1 + 16 c) / 9.908, so every step is the same 2.7% (HDR in world.js undoes it).
 import bpy, sys, os, math, glob, numpy as np
 SRC, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
 def load(f, raw=True):
@@ -19,5 +19,5 @@ for f in sorted(glob.glob(SRC + '/*_diff_1k.jpg')):
 for f in sorted(glob.glob(SRC + '/*_puresky_*.hdr')):
     n = os.path.basename(f).split('_puresky')[0]; a = load(f); h, w, _ = a.shape; a = a[h // 2:]; h = a.shape[0]; l = a @ LUM; b = l[:h // 8 * 8, :].reshape(h // 8, 8, w // 8, 8).mean((1, 3)); y, x = np.unravel_index(b.argmax(), b.shape)
     a = np.roll(a, w // 2 - (x * 8 + 4), 1); l = np.roll(l, w // 2 - (x * 8 + 4), 1); el = (y * 8 + 4) / h * 90; away = np.r_[0:w // 3, w * 2 // 3:w]; row = lambda e0, e1: a[int(h * e0 / 90):int(h * e1 / 90)][:, away].mean((0, 1))
-    m = float(np.median(l[int(h * .1):int(h * .7)])); fmt = lambda c: '[' + ', '.join(f'{v / m:.3f}' for v in c) + ']'; c = np.maximum(a / m, 0); save(f'sky_{n}.jpg', np.sqrt(c / (1 + c)), 96)
+    m = float(np.median(l[int(h * .1):int(h * .7)])); fmt = lambda c: '[' + ', '.join(f'{v / m:.3f}' for v in c) + ']'; c = np.maximum(a / m, 0); save(f'sky_{n}.jpg', np.log2(1 + 16 * np.minimum(c, 60)) / 9.908, 95)
     print(f'SKY {n}: {{ el: {el:.1f}, hor: {fmt(row(1, 4))}, mid: {fmt(row(14, 26))}, top: {fmt(row(55, 80))} }}')

@@ -3,7 +3,13 @@
 # The materials, the shape helpers and the bake are roadside.py's: its first and last part run here around a different list of objects.
 import os; src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'roadside.py')).read(); __file__ = os.path.abspath(__file__)
 head = src[:src.index("house('coast0'")]
-for a, b in (("noise(1.6, 7, (3, 3, .22), .5, .78), .55 * wear", "noise(1.6, 7, (3, 3, .16), .44, .72), .8 * wear"), ("noise(.55, 9, lo=.665, hi=.675), wear", "noise(.55, 9, lo=.61, hi=.63), wear * .8"), ("noise(1.1, 8, lo=.52, hi=.7), .7 * wear", "noise(1.1, 8, lo=.46, hi=.66), 1.1 * wear")): assert a in head; head = head.replace(a, b)   # an old town: rain-streaked, plaster gone in patches, lichen on the tiles
+a = head.index("        k = mix(c, dark(.72), noise(.7, 6))"); b = head.index("    if kind in ('tile', 'slate'):"); head = head[:a] + '''        k = mix(dark(.84), dark(1.1), noise(.32, 4)); k = mix(k, dark(.78), math_('MULTIPLY', noise(1.1, 9, lo=.5, hi=.75), .6 * wear)); k = mix(k, dark(1.12), noise(9, 8, lo=.45, hi=.8))   # bleached here, damp there; the grain of the trowel
+        k = mix(k, D, math_('MULTIPLY', math_('MULTIPLY', noise(1, 5, (9, 9, .1), .55, .8), noise(.45, 3, lo=.48, hi=.68)), .55 * wear))   # thin rain marks, only in places
+        k = mix(k, dark(1.2), math_('MULTIPLY', noise(.42, 5, lo=.635, hi=.65), .5 * wear))   # a patch of newer plaster
+        k = mix(k, D, math_('MULTIPLY', math_('SUBTRACT', math_('MULTIPLY', noise(1.3, 6, lo=.2, hi=.7), 1.5), math_('MULTIPLY', Z, .8)), .7))
+        k = mix(k, [.30, .24, .19, 1], math_('MULTIPLY', noise(.55, 9, lo=.655, hi=.67), .85 * wear))   # and where it has fallen off
+''' + head[b:]
+for a, b in (("noise(1.1, 8, lo=.52, hi=.7), .7 * wear", "noise(1.1, 8, lo=.46, hi=.66), 1.1 * wear"),): assert a in head; head = head.replace(a, b)   # an old town: lichen on the tiles
 a = "    if kind == 'stone':"; assert a in head; head = head.replace(a, '''    if kind == 'sheet':
         u = math_('DIVIDE', along, .16); fu = math_('ABSOLUTE', math_('SUBTRACT', math_('FRACT', u), .5)); wn = nd.new('ShaderNodeTexWhiteNoise'); wn.noise_dimensions = '2D'; cb = nd.new('ShaderNodeCombineXYZ'); ln.new(math_('FLOOR', math_('DIVIDE', along, 1.12)), cb.inputs[0]); ln.new(math_('FLOOR', math_('DIVIDE', Z, 2.6)), cb.inputs[1]); ln.new(cb.outputs[0], wn.inputs['Vector'])
         k = mix(dark(.62), dark(1.15), wn.outputs[0]); k = mix(k, dark(.6), noise(.7, 6)); lap = math_('POWER', math_('FRACT', math_('DIVIDE', Z, 2.6)), 3); rust = mix([.17, .062, .024, 1], [.055, .024, .014, 1], noise(5, 8))
