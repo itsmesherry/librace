@@ -4,7 +4,7 @@
 
 An open-road arcade racer for the Mac, in the spirit of the late-90s classics. Every car, road, driver and song in it is original.
 
-![The Grand Prix grid at Meridian Ring](docs/ring.jpg)
+![The grid at Meridian Ring](docs/ring.jpg)
 
 | | |
 |---|---|
@@ -14,10 +14,10 @@ An open-road arcade racer for the Mac, in the spirit of the late-90s classics. E
 
 ## What's in it
 
-- **13 places, each also driven in reverse:** coast, alpine pass, wet city, desert, redwood forest, salt flats, viaducts, sea cliffs and a Grand Prix circuit, most in several kinds of light and weather.
+- **13 places, each also driven in reverse:** coast, alpine pass, wet city, desert, redwood forest, salt flats, viaducts, sea cliffs and a stadium circuit, most in several kinds of light and weather.
 - **A career of 11 chapters and 61 events:** races, knockouts, duels, time trials, style runs, hunts, speed gates and points cups.
 - **Rivals who drive:** they pick a racing line, brake for corners, cover a pass, use your slipstream and make mistakes. A leader far ahead eases off slightly until the last stretch, and nobody gets extra speed to catch you beyond one percent.
-- **Five road cars and the VANTA F9,** an open-wheel racer with its own Grand Prix chapter. Road cars take upgrades and paint.
+- **Five cars,** each with upgrades and paint.
 - **A ghost of your best run** that repeats all of it: slides, nitro, braking, jumps and crashes.
 
 ## Play

@@ -1,10 +1,10 @@
 // Career rules: events, medals, money, upgrades. Pure logic, no DOM, so test.js can play it.
 import { CARS } from './sim.js';
-export const PAR = [125, 129, 120, 127, 117, 120, 106, 114, 128, 150, 131, 140, 124, 129, 120, 127, 117, 121, 105, 114, 127, 150, 130, 140, 249, 255]; // seconds: clean run of each road in a stock IBEX, of each circuit in the formula car, checked by test.js
-export const PRICE = { corvid: 0, ibex: 16000, solenne: 26000, halcyon: 38000, aurelian: 110000 }; // the formula car is lent, never sold
+export const PAR = [125, 129, 120, 127, 117, 120, 106, 114, 128, 150, 131, 140, 124, 129, 120, 127, 117, 121, 105, 114, 127, 150, 130, 140, 303, 310]; // seconds: clean run of each road in a stock IBEX, checked by test.js
+export const PRICE = { corvid: 0, ibex: 16000, solenne: 26000, halcyon: 38000, aurelian: 110000 };
 export const PARTS = { engine: ['Engine', 'Acceleration and top speed'], tyres: ['Tyres', 'Cornering grip'], brakes: ['Brakes', 'Shorter stops'], nitro: ['Nitro', 'Stronger, lasts longer'] };
 export const MAXUP = 5;
-const TIER = { corvid: 0, ibex: 1, solenne: 1.3, halcyon: 1.7, aurelian: 3, formula: 6 };
+const TIER = { corvid: 0, ibex: 1, solenne: 1.3, halcyon: 1.7, aurelian: 3 };
 export const upCost = (id, lvl) => Math.round((1500 + (PRICE[id] || 0) * .06) * (lvl + 1) / 100) * 100;
 export function tuned(spec, up = {}, grip = 1) {
   const e = up.engine || 0; return { ...spec, accel: spec.accel * (1 + e * .05), vmax: spec.vmax * (1 + e * .018), gears: spec.gears.map(g => g * (1 + e * .018)), grip: spec.grip * (1 + (up.tyres || 0) * .03) * grip, brake: spec.brake * (1 + (up.brakes || 0) * .06) * (.5 + grip / 2), wet: grip, nitro: up.nitro || 0 };
@@ -15,7 +15,7 @@ export const rating = (id, up = {}) => TIER[id] + Object.values(up).reduce((a, b
 // traffic: 0 one way, 1 two way, 2 none. Roads 12 and up are roads 0 to 11 driven the other way. n: rivals.
 const FIELD = { race: 5, knockout: 5, hunt: 5, cup: 5, duel: 1 };
 const E = (type, st, mood, name, level, need, pay, goal, o = {}) => ({ type, st, mood, name, level, need, pay, goal: [goal.split(' ')[0], +goal.split(' ')[1]], traffic: type === 'trial' || type === 'speed' ? 2 : 0, n: FIELD[type] || 0, ...o });
-const boss = (name, car) => ({ boss: name, car }), CUP = (...rounds) => ({ rounds }), GP = { formula: 1, traffic: 2 }; // everyone drives the open-wheel car
+const boss = (name, car) => ({ boss: name, car }), CUP = (...rounds) => ({ rounds }), RING = { traffic: 2 };
 export const CHAPTERS = [
   { name: 'SALT AND SUN', stars: 0, events: [
     E('race', 0, 0, 'First Light', 0, 0, 3000, 'start 1'), E('trial', 4, 0, 'Lantern Run', 0, 0, 2500, 'drift 1.5'), E('style', 0, 0, 'Show Off', 0, 0, 2500, 'near 4'), E('race', 4, 1, 'Cliff Hangers', .3, .2, 3500, 'tow 8'), E('duel', 0, 1, 'Marlo Vane', .4, .4, 5000, 'lead 30', boss('Marlo Vane', 'ibex'))] },
@@ -37,8 +37,8 @@ export const CHAPTERS = [
     E('race', 11, 0, 'Terraces', .56, 4.3, 26000, 'lead 45'), E('trial', 11, 1, 'Postcard', 0, 4.3, 24000, 'clean 2'), E('race', 23, 2, 'Rockfall', .57, 4.4, 28000, 'near 8', { traffic: 1 }), E('speed', 12, 1, 'Sea Level', 0, 4.4, 26000, 'nitro 18'), E('cup', 11, 1, 'Riviera Cup', .43, 4.5, 56000, 'drift 3.5', CUP([11, 1], [16, 0], [23, 0])), E('duel', 23, 3, 'Aurelio Sant', .48, 4.6, 46000, 'tow 8', boss('Aurelio Sant', 'aurelian'))] },
   { name: 'EVERY ROAD AT ONCE', stars: 96, events: [
     E('hunt', 17, 1, 'Cold Start', .54, 4.7, 32000, 'near 8'), E('knockout', 20, 3, 'Night Shift', .48, 4.8, 34000, 'lead 45'), E('style', 23, 1, 'Encore', 0, 4.8, 32000, 'drift 4', { k: 2.4 }), E('race', 19, 0, 'The Hard Way', .48, 4.9, 38000, 'clean 3', { traffic: 1 }), E('cup', 0, 0, 'Grand Tour', .28, 5, 90000, 'start 1', CUP([0, 0], [8, 0], [10, 0], [9, 1], [11, 0])), E('duel', 16, 2, 'The Cartographer', .5, 5.1, 120000, 'lead 60', boss('The Cartographer', 'aurelian'))] },
-  { name: 'GRAND PRIX', stars: 30, events: [
-    E('race', 24, 0, 'Rookie Test', .3, 6, 14000, 'clean 6', GP), E('trial', 24, 1, 'Qualifying', 0, 6, 16000, 'clean 2', GP), E('race', 25, 0, 'Reverse Grid', .6, 6, 20000, 'lead 60', GP), E('race', 24, 2, 'Floodlights', .8, 6, 26000, 'start 1', GP), E('knockout', 25, 1, 'Elimination', .87, 6, 30000, 'tow 15', GP), E('cup', 24, 0, 'The Meridian Title', .94, 6, 80000, 'lead 90', { ...GP, ...CUP([24, 0], [25, 1], [24, 2]) })] },
+  { name: 'MERIDIAN RING', stars: 30, events: [
+    E('race', 24, 0, 'Track Day', .6, 1.9, 10000, 'clean 6', RING), E('trial', 24, 1, 'Qualifying', 0, 1.9, 9000, 'clean 2', RING), E('race', 25, 0, 'Reverse Grid', .65, 2.1, 12000, 'lead 60', RING), E('race', 24, 2, 'Floodlights', .7, 2.2, 13000, 'start 1', RING), E('knockout', 25, 1, 'Elimination', .7, 2.3, 14000, 'tow 15', RING), E('cup', 24, 0, 'The Meridian Title', .6, 2.5, 32000, 'lead 90', { ...RING, ...CUP([24, 0], [25, 1], [24, 2]) })] },
 ];
 CHAPTERS.forEach((c, i) => c.events.forEach((e, j) => e.id = `${i}.${j}`)); // saves are keyed by these: add chapters at the end, never reorder
 export const EVENTS = CHAPTERS.flatMap(c => c.events), STARS = EVENTS.length * 3;
@@ -55,7 +55,7 @@ export const TYPES = {
 export const STYLE = [6000, 14000, 25000], POINTS = [10, 7, 5, 3, 2, 1], GATES = [.16, .34, .52, .72, .93]; // gates: how far along the road
 // What a medal needs: seconds for trials, points for style, summed m/s for speed gates, places otherwise. Index 0 bronze .. 2 gold.
 export function targets(ev) {
-  if (ev.type === 'trial') return [1.03, .96, .915].map(k => Math.round(PAR[ev.st] * k * (ev.formula ? .92 : 1 - ev.need * .035)));
+  if (ev.type === 'trial') return [1.03, .96, .915].map(k => Math.round(PAR[ev.st] * k * (1 - ev.need * .035) * (ev.st >= 24 ? .83 : 1)));
   if (ev.type === 'style') return STYLE.map(v => Math.round(v * (ev.k || 1) / 500) * 500);
   if (ev.type === 'speed') return [.9, .955, 1].map(k => Math.round((78 + ev.need * 4.6) * GATES.length * k)); // of a field car's top speed
   return ev.type === 'duel' ? [0, 0, 1] : [3, 2, 1];

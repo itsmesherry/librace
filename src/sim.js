@@ -76,7 +76,7 @@ export function buildCircuit(st) {
   const race = new Float32Array(N), nx = i => Math.cos(H[i]), nz = i => Math.sin(H[i]), at2 = i => { i = w(i); return [X[i] + nx(i) * race[i], Z[i] + nz(i) * race[i]]; }; // the quickest way round: the offset that bends least, found coarse to fine
   for (const g of [24, 12, 6, 3, 1]) for (let t = 0; t < 60; t++) for (let i = 0; i < N; i++) { const [a, b, c, d] = [i - 2 * g, i - g, i + g, i + 2 * g].map(at2), q = [0, 1].map(j => (4 * (b[j] + c[j]) - a[j] - d[j]) / 6); race[i] = clamp(race[i] + .7 * ((q[0] - X[i]) * nx(i) + (q[1] - Z[i]) * nz(i) - race[i]), -6.2, 6.2); }
 
-  return { n, h, k, x, y, z, bank, length: (n - 1) * STEP, finish: line + laps * N * STEP, lap: N * STEP, laps, line, wall: st.wall || WALL, follow: .15, corners, tar, race };
+  return { n, h, k, x, y, z, bank, length: (n - 1) * STEP, finish: line + laps * N * STEP, lap: N * STEP, laps, line, wall: st.wall || WALL, corners, tar, race };
 }
 export function at(arr, s) { const f = clamp(s / STEP, 0, arr.length - 1.001), i = f | 0; return lerp(arr[i], arr[i + 1], f - i); }
 // Catmull-Rom height: linear rows would make the car hop at every seam.
@@ -96,9 +96,9 @@ export function sample(p, s, d, o = {}) {
   o.x = at(p.x, s) + Math.cos(h) * d; o.z = at(p.z, s) + Math.sin(h) * d; o.y = height(p, s, d);
   o.slope = (height(p, s + 1.5, 0) - height(p, s - 1.5, 0)) / 3; return o;
 }
-export function curveSpeed(p, s, v, grip, aero = AERO, stop = 9) { // stop: braking it may count on, m/s2
+export function curveSpeed(p, s, v, grip) {
   let best = 200;
-  for (let q = 0, end = 30 + v * v / 15; q < end; q += STEP) { const k = Math.abs(at(p.k, s + q)); const q2 = k - grip * aero; if (q2 > 1e-5) best = Math.min(best, Math.sqrt(grip / q2 + 2 * stop * q)); }
+  for (let q = 0, end = 30 + v * v / 15; q < end; q += STEP) { const k = Math.abs(at(p.k, s + q)); const q2 = k - grip * AERO; if (q2 > 1e-5) best = Math.min(best, Math.sqrt(grip / q2 + 2 * 9 * q)); }
   return best;
 }
 
@@ -131,8 +131,8 @@ export function stepCar(c, inp, p, dt) {
   let a = 0;
   const reverse = c.v < .5 && brk > 0 && !thr;
   if (!c.air) {
-    if (!c.shift) a += Math.min(thr * sp.accel * tq * g[0] / g[c.gear - 1] * (c.boost || 1), (sp.bite || 13.5) * (sp.wet ?? 1)); // what the tyres can put down
-    if (reverse) a -= c.v > -8 ? 5 * brk : 0; else a -= Math.sign(c.v) * brk * sp.brake * (sp.aero ? 1 + av * av * sp.aero * .6 : 1); // wings press the tyres down: the faster, the harder it stops
+    if (!c.shift) a += Math.min(thr * sp.accel * tq * g[0] / g[c.gear - 1] * (c.boost || 1), 13.5 * (sp.wet ?? 1)); // what the tyres can put down
+    if (reverse) a -= c.v > -8 ? 5 * brk : 0; else a -= Math.sign(c.v) * brk * sp.brake;
     if (hb) a -= Math.sign(c.v) * 4;
     a -= Math.sign(c.v) * (.25 + (thr ? 0 : .9 * c.rpm) + (off ? .5 + av * (.03 + .13 * trap) : 0));
     a -= 9.81 * (height(p, c.s + 1, c.d) - height(p, c.s - 1, c.d)) / 2 * .6;
@@ -141,15 +141,15 @@ export function stepCar(c, inp, p, dt) {
   const nv = c.v + a * dt;
   c.v = !thr && !reverse && Math.sign(nv) !== Math.sign(c.v) ? 0 : nv;
   if (!wrecked) {
-    const v = Math.abs(c.v), fwd = c.v < 0 ? -1 : 1, G = sp.grip * (1 + v * v * (sp.aero || AERO)) * (off ? .92 - .3 * trap : 1), beta = c.psi - c.phi;
+    const v = Math.abs(c.v), fwd = c.v < 0 ? -1 : 1, G = sp.grip * (1 + v * v * AERO) * (off ? .92 - .3 * trap : 1), beta = c.psi - c.phi;
     const vx = Math.max(v * Math.cos(beta), 1), vy = -v * Math.sin(beta), front = Math.atan((vy + FA * c.yaw) / vx), rear = Math.atan((vy - RA * c.yaw) / vx);
     const slide = clamp(Math.abs(beta) * 2, 0, 1), counter = c.steer * beta < 0 ? 1 + slide : 1; // wider range when catching a slide
     const lock = clamp(front + c.steer * PEAK * counter + c.steer * clamp(1 - v / 14, 0, 1) * .5, -.62, .62);
     c.delta += (lock - c.delta) * Math.min(1, dt * 30);
     if (c.air) { c.alat = 0; c.skid = 0; c.psi += c.yaw * dt; }
     else {
-      const af = c.delta - front, ar = -rear, load = clamp(c.along * TUNE.load, -.16, sp.aero ? 0 : .1); // weight shifts to the nose under braking
-      const drive = clamp(Math.abs(a) / G, 0, sp.aero ? .75 : .9), rg = G * (1.09 + load) * (hb ? .6 : Math.sqrt(1 - drive * drive * (brk ? sp.aero ? .5 : .25 : sp.aero ? 1.7 : .45))) /* on slick tyres too much throttle in a slow bend steps the tail out */;
+      const af = c.delta - front, ar = -rear, load = clamp(c.along * TUNE.load, -.16, .1); // weight shifts to the nose under braking
+      const drive = clamp(Math.abs(a) / G, 0, .9), rg = G * (1.09 + load) * (hb ? .6 : Math.sqrt(1 - drive * drive * (brk ? .25 : .45)));
       const Ff = G * (1 - load) * tyre(af) / 2, Fr = rg * tyre(ar) / 2, ay = Ff * Math.cos(c.delta) + Fr;
       let yawA = (FA * Ff - RA * Fr) / 1.35;
 // Stability control: a spring on slide angle plus a damper on yaw. Spring alone snaps back into the opposite spin.
@@ -177,7 +177,7 @@ export function stepCar(c, inp, p, dt) {
     const sd = Math.sign(c.d), hit = c.v * Math.sin(c.phi) * sd; c.d = sd * lim;
     if (hit > 0) {
       c.scrape = true; c.drift = 0; if (hit > 2.5) c.ev.push(['wall', hit]);
-      if (hit > (p.wall > WALL ? 26 : 45)) crash(c, hit, 'Hit the rail head-on'); // short of that a rail costs speed and paint, never the race: missing one bend tops out near 26. A circuit is less forgiving: missing the hairpin altogether is a wreck
+      if (hit > (p.wall > WALL ? 20 : 45)) crash(c, hit, 'Hit the rail head-on'); // short of that a rail costs speed and paint, never the race: missing one bend tops out near 26. A circuit is less forgiving: missing the hairpin altogether is a wreck
       // Glance off: point along the rail, keep any rotation already heading away from it, and let steering away peel the nose off at once.
       const away = Math.max(0, -c.steer * sd); c.phi = -sd * Math.max(Math.min(.12, Math.abs(c.phi) * .25), away * .08);
       if (c.psi * sd > c.phi * sd) c.psi = c.phi; if (c.yaw * sd > 0) c.yaw = 0;
@@ -197,22 +197,21 @@ export function stepCar(c, inp, p, dt) {
 }
 // Keyboard filter: keys ramp in more gently at speed, but always release and reverse quickly.
 export const TUNE = { slow: 6.5, fast: 4.5, back: 11, centre: 1.4, follow: .35, damp: 36, load: .02, nudge: .4, rail: .45 };
-export const followOf = p => p.follow ?? TUNE.follow; // how much of a bend the steering help takes: less on a circuit, or nobody would brake there
 export function steerTo(c, x, dt) { const rate = Math.abs(x) < Math.abs(c.steer) || x * c.steer < 0 ? TUNE.back : lerp(TUNE.slow, TUNE.fast, smooth(20, 70, Math.abs(c.v))); c.steer += clamp(x - c.steer, -rate * dt, rate * dt); }
 
 // One driver for the rivals, the finish-line autopilot and the tests. A rival passes on: { k: curvature of its own line here, phi: heading of that line, pow: throttle cap };
 // vmax is then its speed for this very metre, and it gets the same steering help as the player.
 export function autopilot(c, p, dt, targetD, vmax = 200, skill = 1, on) {
   const v = Math.max(c.v, 3), look = c.s + v * .22, grip = c.spec.grip;
-  const kk = on ? on.k - at(p.k, look) * (on.help ? followOf(p) : 0) : at(p.k, look), ag = grip * (1 + v * v * (c.spec.aero || AERO));
+  const kk = on ? on.k - at(p.k, look) * (on.help ? TUNE.follow : 0) : at(p.k, look), ag = grip * (1 + v * v * AERO);
   const aim = clamp((targetD - c.d) * clamp(2.2 / v, .02, .12), -.2, .2) + (on ? on.phi : 0), rate = kk * v + (aim - c.phi) * 2.4;
   c.steer = clamp(untyre(rate * v / ag) + (rate - c.yaw) * 1.1, -1, 1);
   if (on && v < 9) c.steer = lerp(clamp((clamp((targetD - c.d) * .3, -.7, .7) - c.phi) * 3 * (c.v < 0 ? -1 : 1), -1, 1), c.steer, smooth(4, 9, v)); // walking pace: turn the wheel and go round
-  const vt = on ? vmax : Math.min(vmax, curveSpeed(p, c.s, v, grip * .82 * skill, c.spec.aero, c.spec.stop)), e = vt - c.v, inp = { thr: on ? vt < .5 ? 0 : clamp(e * .5 + .6, 0, on.pow) : e > 0 ? clamp(e * .5, .1, 1) : 0, brk: e < -1 ? clamp(-e * (on ? .3 : .15), 0, 1) : 0, hand: c.slide };
+  const vt = on ? vmax : Math.min(vmax, curveSpeed(p, c.s, v, grip * .82 * skill)), e = vt - c.v, inp = { thr: on ? vt < .5 ? 0 : clamp(e * .5 + .6, 0, on.pow) : e > 0 ? clamp(e * .5, .1, 1) : 0, brk: e < -1 ? clamp(-e * (on ? .3 : .15), 0, 1) : 0, hand: c.slide };
   stepCar(c, on?.help ? assist(c, inp, p, dt) : inp, p, dt);
 }
 // Steering help for keyboard players: follows part of the curve, settles on straights, nudges off the walls. Pedals are never touched unless autoBrake is on.
-export const tooFast = (c, p) => c.v - curveSpeed(p, c.s, c.v, c.spec.grip * .82, c.spec.aero, c.spec.stop);
+export const tooFast = (c, p) => c.v - curveSpeed(p, c.s, c.v, c.spec.grip * .82);
 export function brakeHelp(c, inp, p) {
   if (c.v < 12 || c.crash > 0 || inp.hand) return inp;
   const over = tooFast(c, p);
@@ -224,7 +223,7 @@ export function assist(c, inp, p, dt, autoBrake) {
   if (c.v < 12 || c.crash > 0 || inp.hand) return inp;
   const e = c.air ? 0 : clamp(TUNE.centre * dt, 0, 1); if (Math.abs(c.steer) < .15) { c.phi -= c.phi * e; c.psi -= c.psi * e; }
   const edge = Math.abs(c.d) - 6, out = c.phi * Math.sign(c.d); if (edge > 0 && out > 0 && !c.air) { const f = Math.sign(c.d) * Math.min(out, Math.min(edge * 1.1, p.wall > WALL ? TUNE.nudge * c.spec.grip / c.v : 99) * dt) /* on a circuit's wide run-off this has to be limited, or it takes hairpins flat out */; c.phi -= f; c.psi -= f; }
-  if (!c.air) { inp.help = true; const f = followOf(p) * at(p.k, c.s) * c.v * dt; c.phi += f; c.psi += f; }
+  if (!c.air) { inp.help = true; const f = TUNE.follow * at(p.k, c.s) * c.v * dt; c.phi += f; c.psi += f; }
   return inp;
 }
 // Racing line: wide on the way in, across the apex, wide on the way out.
@@ -259,8 +258,6 @@ export const CARS = [
   { id: 'ibex', name: 'IBEX SIX', tag: 'Short, light and planted. Owns the mountains.', accel: 9.0, vmax: 84, grip: 20.4, brake: 18.5, gears: G(20, 32, 45, 58, 72, 88), color: 0xf2b705, hp: 410, voice: 3 },
   { id: 'corvid', name: 'CORVID R', tag: 'Boxy little rally coupe. Slowest here, and the easiest to love.', accel: 8.4, vmax: 78, grip: 19.2, brake: 17.5, gears: G(19, 30, 42, 54, 67, 82), color: 0xe4e6e8, hp: 300, voice: 2 },
   { id: 'aurelian', name: 'AURELIAN LM', tag: 'Long-tail hypercar. Everything, all at once.', accel: 11.2, vmax: 98, grip: 20.8, brake: 19, gears: G(26, 40, 55, 71, 87, 103), color: 0x0c5b3c, hp: 820, voice: 6 },
-  // Open-wheel racer, lent to everyone on the circuits. aero: downforce per (m/s)^2, bite: what the tyres put down off the line, stop: braking the drivers plan on.
-  { id: 'formula', name: 'VANTA F9', tag: 'Open wheels, huge wings. Grips harder the faster it goes.', accel: 15.5, vmax: 95, grip: 23, brake: 27, gears: G(24, 36, 49, 62, 75, 88, 101), color: 0x0b6e8f, hp: 980, voice: 7, aero: 1.6e-4, bite: 19, stop: 18, ring: 1 },
 ];
 export const STAGES = [
   { id: 'coast', name: 'SALTWIND COAST', tag: 'Cliffside highway at golden hour', seed: 41, length: 8600, R: [165, 460], straight: [50, 280], base: 42, climb: 26, hills: [13, 4.5] },

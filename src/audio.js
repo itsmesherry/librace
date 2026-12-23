@@ -35,7 +35,6 @@ const ENG = {
   4: { bank: '01101001', pipe: [74, 88], form: [150, 480, 1500], rough: .14, bite: .65, idle: 800, red: 7000 },
   5: { bank: '0101010101', pipe: [140, 149], form: [420, 1250, 3100], rough: .06, bite: 1, idle: 1050, red: 8900 },
   6: { bank: '010101010101', pipe: [165, 172], form: [520, 1500, 3700], rough: .035, bite: 1, idle: 1100, red: 9300 },
-  7: { bank: '0101010101', pipe: [210, 222], form: [640, 1900, 4300], rough: .03, bite: 1.15, idle: 3600, red: 14800 }, // the formula car: ten small cylinders that scream
 };
 const BANDS = [1500, 3000, 5000, 7600], engines = {};
 export const engineRpm = (voice, r) => { const e = ENG[voice] || ENG[4]; return lerp(e.idle, e.red, clamp((r - .13) / .87, 0, 1.03)); };
