@@ -2,7 +2,7 @@
 import { clamp, lerp, smooth, rng } from './sim.js';
 export const audio = { music: true, volMaster: 1, volMusic: 1, volSfx: 1, suspend(on) { held = !!on; if (ac?.close) held ? ac.suspend() : ac.resume(); } };
 const LEVEL = { master: .9, music: .5, sfx: 1 }; // the mix, tuned by measurement: change these if music or cars sit wrong by ear
-let ac, held = false, sr, out, sfxB, musB, wet, hall, engine, amb, siren, slots, buf = {}, scene = { track: 'coast', heat: .5 }, decks = [];
+let ac, held = false, sr, out, sfxB, musB, wet, hall, engine, amb, slots, buf = {}, scene = { track: 'coast', heat: .5 }, decks = [];
 const on = () => ac && !held, R = rng(7);
 const G = (v, to) => { const g = ac.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
 const F = (type, f, q, to) => { const b = ac.createBiquadFilter(); b.type = type; for (const k of ['frequency', 'Q', 'gain', 'detune']) b[k].automationRate = 'k-rate'; b.frequency.value = f; b.Q.value = q; if (to) b.connect(to); return b; };
@@ -35,6 +35,7 @@ const ENG = {
   4: { bank: '01101001', pipe: [74, 88], form: [150, 480, 1500], rough: .14, bite: .65, idle: 800, red: 7000 },
   5: { bank: '0101010101', pipe: [140, 149], form: [420, 1250, 3100], rough: .06, bite: 1, idle: 1050, red: 8900 },
   6: { bank: '010101010101', pipe: [165, 172], form: [520, 1500, 3700], rough: .035, bite: 1, idle: 1100, red: 9300 },
+  7: { bank: '0101010101', pipe: [210, 222], form: [640, 1900, 4300], rough: .03, bite: 1.15, idle: 3600, red: 14800 }, // the formula car: ten small cylinders that scream
 };
 const BANDS = [1500, 3000, 5000, 7600], engines = {};
 export const engineRpm = (voice, r) => { const e = ENG[voice] || ENG[4]; return lerp(e.idle, e.red, clamp((r - .13) / .87, 0, 1.03)); };
@@ -81,7 +82,6 @@ function bake() {
   buf.crunch = [0, 1].map(k => fin(mixA([dec(bq(noise(1.1), 'lp', 900, .7, false), .09), 1.5], [dec(tick(1.1, 260, .004, 1900), .22), 1], [dec(secs(1.1, t => [523, 811, 1370, 2210].reduce((a, f, i) => a + Math.sin(6.283 * f * (1 + k * .13) * t) * Math.exp(-t * (6 + i * 5)), 0)), .3), .22], [dec(secs(1.1, t => Math.sin(6.283 * (48 * t + 5 * (1 - Math.exp(-t * 18))))), .16), 1.3])));
   buf.glass = [0, 1].map(k => fin(mixA([dec(tick(.9, 90, .012, 4200 + k * 900), .2), 1], [dec(bq(noise(.9), 'hp', 5200, .7, false), .05), .5]))); // broken lamps and trim, falling
   buf.thud = fin(mixA([dec(secs(.35, t => Math.sin(6.283 * (62 * t + 3 * (1 - Math.exp(-t * 26))))), .07), 1.2], [dec(bq(noise(.35), 'bp', 420, .8, false), .035), 1])); // hollow bodywork
-  buf.squelch = fin((() => { const x = bq(noise(.34), 'bp', 1900, .9, false); for (let i = 0; i < x.length; i++) { const t = i / sr; x[i] *= t < .05 ? 1 : t < .2 ? .12 + .3 * Math.max(0, Math.sin(t * 160)) : t < .27 ? .8 : 0; } return x; })()); // a radio keying up
   // drums
   buf.kick = fin(dec(secs(.4, t => Math.sin(6.283 * (47 * t + 4.2 * (1 - Math.exp(-t * 32)))) + (t < .004 ? R() - .5 : 0)), .13));
   buf.snare = fin(mixA([dec(bq(noise(.3), 'hp', 1300, .7, false), .065), .9], [dec(secs(.3, t => Math.sin(6.283 * (185 * t + 1.2 * (1 - Math.exp(-t * 50))))), .06), .9]));
@@ -102,14 +102,13 @@ export function initAudio(ctx) { // ctx: an OfflineAudioContext, for tests
   const tc = conv(buf.tunnel); wet = gated(tc); tc.connect(G(1.5, out)); sfxB.connect(wet); const hc = conv(buf.hall); hall = G(1, hc); hc.connect(G(.9, musB));
   const bed = (b, f = 20000) => { const g = gated(sfxB), l = F('lowpass', f, .5, g), s = loop(b, l); return { g, f: l.frequency, r: s.playbackRate }; };
   amb = { wind: bed(buf.wind, 900), squeal: bed(buf.squeal), hiss: bed(buf.hiss), gravel: bed(buf.gravel), scrape: bed(buf.scrape), rain: bed(buf.rain), jet: bed(buf.jet), whistle: bed(buf.whistle), road: bed(buf.white, 240) };
-  { const g = gated(sfxB), b = F('bandpass', 1250, .8, g), o = ac.createOscillator(), o2 = ac.createOscillator(); o.type = 'sawtooth'; o2.type = 'square'; o.connect(b); o2.connect(G(.35, b)); o.start(); o2.start(); siren = { f: o.frequency, f2: o2.frequency, g, near: 0, dv: 0, t: 0 }; }
   slots = [0, 1, 2, 3].map(() => { const out = gated(sfxB), p = P(out), l = F('lowpass', 3000, .5, p), eg = G(0, l), ng = G(0, l); loop(buf.wind, ng, 1.5); return { out, p: p.pan, l: l.frequency, eg, e: eg.gain, n: ng.gain, v: 0, gap: 1e9, idle: 1 }; });
   mixer();
 }
 function mixer() { set(out.gain, audio.volMaster * LEVEL.master, .02); set(sfxB.gain, audio.volSfx * LEVEL.sfx, .02); set(musB.gain, audio.music ? audio.volMusic * LEVEL.music : 0, .06); }
 
 let spool = 0, lift = 0, thrWas = 0, shiftWas = 0;
-export function driveAudio(c, sirenNear, live, env = {}) {
+export function driveAudio(c, live, env = {}) {
   if (!on()) return; mixer();
   const now = ac.currentTime, voice = ENG[c.spec.voice] ? c.spec.voice : 4, { tunnel = 0, rain = 0, wet: damp = rain, burn = 0, others = [], echo = 0 } = env, v = Math.abs(c.v), L = live ? 1 : 0;
   if (live && engine?.v !== voice) { if (engine) stopEngine(engine); engine = startEngine(voice); }
@@ -132,8 +131,6 @@ export function driveAudio(c, sirenNear, live, env = {}) {
   { const flap = c.flat && !c.air ? clamp(v / 20, 0, 1) * (.2 + .5 * (now * v * .46 % 1 < .4)) : 0; gate(amb.gravel.g, L * Math.max(flap, c.off && !c.air ? clamp(v / 25, 0, 1) * .5 : 0), flap ? .012 : .04); } set(amb.gravel.r, c.flat ? .45 : .7 + v * .012); // loose verge, or a flat tyre slapping round gate(amb.scrape.g, L * (c.scrape && v > 2 ? .2 + clamp(v / 60, 0, 1) * .25 : 0), .03); set(amb.scrape.r, .8 + v * .006);
   gate(amb.wind.g, L * clamp(v / 85, 0, 1.15) ** 2 * .32 * (1 - tunnel * .4)); set(amb.wind.f, 350 + v * 26); gate(amb.road.g, L * (c.air ? 0 : clamp(v / 60, 0, 1) * .3)); set(amb.road.f, 140 + v * 3);
   gate(amb.rain.g, rain * (1 - tunnel) * .3, .15); gate(amb.jet.g, L * burn * .4, .06); gate(wet, L * (tunnel * .55 + (1 - tunnel) * echo * .13), .12); // buildings throw a little of it back
-  // siren: near is 1 - distance / 220, so its rate of change gives the closing speed for doppler
-  { const dt = now - siren.t; if (dt > .01) { siren.dv = lerp(siren.dv, clamp((sirenNear - siren.near) * 220 / dt, -60, 60), .1); siren.near = sirenNear; siren.t = now; } const yelp = sirenNear > .8, w = yelp ? .5 + .5 * Math.sin(now * 19) : .5 - .5 * Math.cos(now * 1.45), f = (620 + 830 * w) * 343 / (343 - siren.dv); set(siren.f, f, .015); set(siren.f2, f * 1.006, .015); gate(siren.g, L * clamp(sirenNear, 0, 1) ** 1.6 * .16, .1); }
   // passing cars: nearest four, each kept on the same voice from frame to frame
   const near = live ? others.filter(o => Math.abs(o.gap) < 130).sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap)).slice(0, slots.length) : []; for (const s of slots) s.o = null;
   for (const o of near) { let best = null, bd = 14; for (const s of slots) if (!s.o && s.v === (o.voice || 0)) { const d = Math.abs(s.gap - o.gap); if (d < bd) { bd = d; best = s; } } o.slot = best; if (best) best.o = o; }
@@ -150,7 +147,7 @@ const pop = g => hitB(buf.pop[R() * 4 | 0], g, { rate: .8 + R() * .5 }), hz = m 
 const FX = {
   hit(p) { const a = clamp(p / 25, .06, 1), t = ac.currentTime; hitB(buf.crunch[R() * 2 | 0], .12 + a * .78, { rate: 1.25 - a * .35 + R() * .1 }); if (p > 4) hitB(buf.thud, a * .5, { rate: 1.3 - a * .5 + R() * .15 }); if (p > 12) hitB(buf.glass[R() * 2 | 0], a * .34, { t: t + .04, rate: .85 + R() * .3 }); },
   tumble(p) { const a = clamp(p / 12, .2, 1); hitB(buf.thud, a * .7, { rate: .6 + R() * .3 }); hitB(buf.crunch[R() * 2 | 0], a * .4, { rate: .75 + R() * .5 }); if (R() < .6) hitB(buf.glass[R() * 2 | 0], a * .2, { rate: .8 + R() * .5 }); },
-  burst() { const t = ac.currentTime; hitB(buf.pop[0], .9, { rate: .55 }); hitB(buf.pop[1], .8, { rate: .6, t: t + .05 }); hitB(buf.open, .5, { rate: .5, t }); }, radio() { hitB(buf.squelch, .2); },
+  
   land(v) { const a = clamp(v / 9, .1, 1); hitB(buf.kick, .14 + a * .4, { rate: .8 - a * .2 }); hitB(buf.shift, a * .3, { rate: .6 }); if (v > 6) hitB(buf.crunch[0], a * .22, { rate: .7 }); }, // tyres and springs, not bodywork
   beep(hi) { const t = ac.currentTime; tone('triangle', hi ? 1174.7 : 587.3, t, .34, hi ? .8 : .24); tone('square', hi ? 1174.7 : 587.3, t, .05, hi ? .6 : .18); if (hi) tone('triangle', 1760, t, .16, .8); },
   click() { const t = ac.currentTime; tone('sine', 1250, t, .16, .05, sfxB, 900); hitB(buf.hat, .06); },
@@ -175,6 +172,8 @@ const SONGS = {
     form: [[8, 'pa'], [8, 'pahk'], [32, 'kshbpa'], [16, 'kshobpal'], [16, 'pl'], [8, 'psa'], [32, 'kshobpal']] },
   city: { vol: 1.3, bpm: 124, root: 42, scale: 'phr', prog: [0, 0, 1, 0, 0, 0, 5, 6], k: 'x...x...x...x...', s: '....c.......c...', h: 'xx.xxx.xxx.xxx.x', o: '..x...x...x...x.', bass: '0.07.0.10.07.041', arp: '0..4..7..4..2.4.', stab: 'x..x......x.....', lead: ['7.....8.7...5...', '4...............', '7.....8.b...9...', '8...7...........'], tone: ['sawtooth', 'square', 'sawtooth'], swing: 0, acid: 1,
     form: [[8, 'kh'], [8, 'khb'], [16, 'kshoba'], [8, 'kshobcp'], [16, 'kshobcal'], [8, 'pal'], [8, 'psbh'], [16, 'kshobcpal']] },
+  ring: { bpm: 138, root: 45, scale: 'min', prog: [0, 0, 5, 6, 0, 0, 3, 4], k: 'x...x...x...x.x.', s: '....x.......x...', h: 'xxx.xxx.xxx.xxxx', o: '..x...x...x...x.', bass: '0.00.0.70.00.4.7', arp: '0.7.4.7.9.7.4.2.', stab: 'x.....x.....x...', lead: ['0...4...7.......', '9..8..7...4.....', '5...7...9.......', '8...6...4.......', '7...9...b.......', 'b..9..7...9.....', 'a...9...7...5...', '7...........4.5.'], tone: ['sawtooth', 'sawtooth', 'square'], swing: 0,
+    form: [[4, 'pak'], [4, 'pakh'], [16, 'kshba'], [8, 'kshobcp'], [16, 'kshobcal'], [4, 'pa'], [4, 'pksh'], [16, 'kshobcpal']] },
   mesa: { bpm: 98, root: 40, scale: 'dor', prog: [0, 0, 3, 0, 0, 6, 3, 0], k: 'x.....x.x.......', s: '....x.......x...', h: 'x..xx..xx..xx..x', o: '................', t: '..........x..xx.', bass: '0..0..2.3..2..6.', arp: '0...4..6....4...', stab: 'x.....x...x.....', lead: ['4..6..7.....6...', '4..3..2.........', '7..9..a.....9...', '7..6..4.........', '4..6..7..9......', 'b...9...7.6.....', '4..3..2..3..4...', '0...............'], tone: ['sawtooth', 'triangle', 'sawtooth'], swing: .3, fuzz: 1,
     form: [[4, 'ta'], [4, 'kta'], [16, 'kshbta'], [8, 'kshbcp'], [16, 'kshbctl'], [8, 'pal'], [4, 'tkb'], [16, 'kshbctpl']] },
 };
@@ -215,4 +214,4 @@ export function musicTick(sc) {
   if (decks[0].dead && now > decks[0].dead + 1) decks.shift();
 }
 // For the offline checks: what each engine should sound at.
-export const firing = (voice, r) => engineRpm(voice, r) / 60 * voice;
+export const firing = (voice, r) => engineRpm(voice, r) / 60 * ENG[voice].bank.length / 2;
