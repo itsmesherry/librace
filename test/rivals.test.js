@@ -8,7 +8,7 @@ const DT = 1 / 120, START = 60, paths = {}, pathOf = i => paths[i] ||= buildPath
 // Grip by weather, from MOODS in world.js.
 export const wetOf = (st, mood) => ({ coast: [1, 1, .9, 1], pass: [1, 1, .88, 1, .9], city: [.95, 1, .97, .92], mesa: [1, 1, .95, 1] }[STAGES[st].id] || [1, 1, 1])[mood] ?? 1;
 // q: how much of the corner speed they dare to use, err: how badly they judge a bend, cut: how much of the racing line they find, nos: tank level at which they press it, go: chance of a perfect start, eye: seconds they look ahead for traffic
-export const SKILL = { casual: { q: .92, err: .16, cut: 0, nos: .7, go: .1, eye: 2.2, lag: 3, tow: 0 }, good: { q: 1.2, err: .08, cut: .45, nos: .4, go: .5, eye: 3.4, lag: 2, tow: 1 }, expert: { q: 1.36, err: .035, cut: .8, nos: .2, go: .9, eye: 4.2, lag: 2, tow: 1 } };
+export const SKILL = { casual: { q: .92, err: .16, cut: 0, nos: .7, go: .1, eye: 2.2, lag: 3, tow: 0 }, good: { q: 1.05, err: .08, cut: .45, nos: .4, go: .5, eye: 3.4, lag: 2, tow: 1 }, expert: { q: 1.15, err: .035, cut: .8, nos: .2, go: .9, eye: 4.2, lag: 2, tow: 1 } };
 const ideal = (p, s) => at(R.raceLine(p), s);
 
 export function race(rule, { car = 'corvid', up = {}, skill = 'good', seed = 1, mod = R, log, noTraffic } = {}) {
@@ -70,7 +70,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     for (const e of K.EVENTS) if (e.n) { const mine = 'aurelian', f = R.field(e, { car: K.carById(mine), up: {}, wet: .9, paint: 1, path: pathOf(e.st), seed: 5 }); assert.equal(f.length, e.n); assert.equal(new Set(f.map(r => r.name)).size, e.n);
       for (const r of f) { assert.deepEqual(r.spec, K.tuned(CARS[K.carById(r.spec.id)], r.up, .9)); assert(Object.values(r.up).every(l => l <= K.MAXUP)); const q = K.rating(r.spec.id, r.up), want = e.need + Math.max(0, K.rating(mine) - e.need) * .35; if (!e.boss) assert(Math.abs(q - want) < .8, `${e.name}: ${r.name} brings ${q.toFixed(1)} for ${want.toFixed(1)}`); } }
     const a = race(quick(4, 1), { seed: 9 }), b = race(quick(4, 1), { seed: 9 }); assert(a.time === b.time && a.gaps.join() === b.gaps.join(), 'the same seed must give the same race'); }
-  const easy = show('beginner, easy', [0, 4, 5].map((st, i) => race(quick(st, 0), { skill: 'casual', car: GAR[i], seed: i + 1 })));
+  const easy = show('beginner, easy', [0, 4, 5, 2, 7, 8, 1, 3].map((st, i) => race(quick(st, 0), { skill: 'casual', car: GAR[i % 4], seed: i + 1 })));
   const normal = show('good driver, normal', [0, 1, 3, 4, 7, 11].map((st, i) => race(quick(st, 1), { skill: 'good', car: GAR[i % 4], seed: i + 1 })));
   const hard = show('good driver, hard', [1, 4].map((st, i) => race(quick(st, 2), { skill: 'good', car: GAR[i], seed: i + 1 })));
   const ring = show('circuit, good', [24].map(st => race(quick(st, .8), { skill: 'good', seed: 1 }))), sloppy = show('circuit, sloppy, nine cars', [race(quick(25, 1, { n: 9 }), { skill: 'casual', seed: 2 })]);

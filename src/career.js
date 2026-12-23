@@ -1,10 +1,10 @@
 // Career rules: events, medals, money, upgrades. Pure logic, no DOM, so test.js can play it.
 import { CARS } from './sim.js';
-export const PAR = [125, 129, 120, 127, 117, 120, 106, 114, 128, 150, 131, 140, 124, 129, 120, 127, 117, 121, 105, 114, 127, 150, 130, 140, 303, 310]; // seconds: clean run of each road in a stock IBEX, checked by test.js
+export const PAR = [129, 136, 124, 131, 123, 125, 110, 119, 134, 156, 138, 148, 128, 137, 124, 131, 123, 127, 109, 119, 132, 156, 137, 148, 320, 326]; // seconds: clean run of each road in a stock IBEX, checked by test.js
 export const PRICE = { corvid: 0, ibex: 16000, solenne: 26000, halcyon: 38000, aurelian: 110000 };
 export const PARTS = { engine: ['Engine', 'Acceleration and top speed'], tyres: ['Tyres', 'Cornering grip'], brakes: ['Brakes', 'Shorter stops'], nitro: ['Nitro', 'Stronger, lasts longer'] };
 export const MAXUP = 5;
-const TIER = { corvid: 0, ibex: 1, solenne: 1.3, halcyon: 1.7, aurelian: 3 };
+export const TIER = { corvid: 0, ibex: 1, solenne: 1.3, halcyon: 1.7, aurelian: 3 };
 export const upCost = (id, lvl) => Math.round((1500 + (PRICE[id] || 0) * .06) * (lvl + 1) / 100) * 100;
 export function tuned(spec, up = {}, grip = 1) {
   const e = up.engine || 0; return { ...spec, accel: spec.accel * (1 + e * .05), vmax: spec.vmax * (1 + e * .018), gears: spec.gears.map(g => g * (1 + e * .018)), grip: spec.grip * (1 + (up.tyres || 0) * .03) * grip, brake: spec.brake * (1 + (up.brakes || 0) * .06) * (.5 + grip / 2), wet: grip, nitro: up.nitro || 0 };
@@ -55,9 +55,9 @@ export const TYPES = {
 export const STYLE = [6000, 14000, 25000], POINTS = [10, 7, 5, 3, 2, 1], GATES = [.16, .34, .52, .72, .93]; // gates: how far along the road
 // What a medal needs: seconds for trials, points for style, summed m/s for speed gates, places otherwise. Index 0 bronze .. 2 gold.
 export function targets(ev) {
-  if (ev.type === 'trial') return [1.03, .96, .915].map(k => Math.round(PAR[ev.st] * k * (1 - ev.need * .035) * (ev.st >= 24 ? .83 : 1)));
+  if (ev.type === 'trial') return [1.04, .985, .955].map(k => Math.round(PAR[ev.st] * k * (1 - ev.need * .035) * (ev.st >= 24 ? .97 : 1)));
   if (ev.type === 'style') return STYLE.map(v => Math.round(v * (ev.k || 1) / 500) * 500);
-  if (ev.type === 'speed') return [.9, .955, 1].map(k => Math.round((78 + ev.need * 4.6) * GATES.length * k)); // of a field car's top speed
+  if (ev.type === 'speed') return [.86, .92, .965].map(k => Math.round((78 + ev.need * 4.6) * GATES.length * k)); // of a field car's top speed
   return ev.type === 'duel' ? [0, 0, 1] : [3, 2, 1];
 }
 export function judge(ev, r) { // r: { place, time, score, gates, out } -> 0 none .. 3 gold. A cup is judged on its final table.
