@@ -4,7 +4,7 @@ import { CARS, COP, STAGES, LANE, WALL, clamp, lerp, noise, smooth, ease, pull, 
 import { buildWorld, MOODS } from './world.js';
 import * as K from './career.js';
 import { menus, gauge, strip as roadLine } from './menu.js';
-import { makeCar, makeCockpit, SHELL_LEN, carMats, carSun, reflect, resetReflect } from './cars.js';
+import { makeCar, makeCockpit, SHELL_LEN, carMats, carSun, carRain, reflect, resetReflect } from './cars.js';
 import { initAudio, driveAudio, musicTick, sfx, audio } from './audio.js';
 
 const $ = id => document.getElementById(id), MPH = 2.237, START = 60, HZ = 1 / 120;
@@ -348,6 +348,7 @@ function frame(now, forced, skip) {
     const g = me.vis.g; sunL.target.position.copy(g.position); tmp.set(Math.sin(camH), 0, -Math.cos(camH)).multiplyScalar(mode === 'menu' ? 0 : 26); sunL.target.position.add(tmp); sunL.target.position.set(...sunL.target.position.toArray().map(v => Math.round(v * 4) / 4)); sunL.position.copy(sunL.target.position).addScaledVector(world.sun, 200);
     tunnelMix += ((world.tunnelAt(me.s) ? 1 : 0) - tunnelMix) * Math.min(1, dt * 4); const T = world.T; hemi.intensity = T.hemi[2] * (1 - tunnelMix * .72); scene.environmentIntensity = T.env * (1 - tunnelMix * .8); { let q = 1; for (const o of all) { const g = o.s - me.s; if (o !== me && !o.dead && !o.out && !o.ghost && g > 0 && g < 30 && Math.abs(o.d - me.d) < 3.5) q = Math.min(q, (g / 30) ** 1.3); } headK += (Math.max(q, .05) - headK) * Math.min(1, dt * 6); head.intensity = (T.night ? 420 : tunnelMix * 110) * headK; } /* dipped beam: a white van 6 m ahead must not turn into a lamp */
     head.position.set(0, .62, -me.L / 2 - .15).applyMatrix4(g.matrixWorld); head.target.position.set(0, -.6, -30).applyMatrix4(g.matrixWorld);
+    { const wet = T.rain && !T.snow; carRain.value.set(wet && mode !== 'menu' ? 1 - tunnelMix * .5 : 0, clock); const far = mode === 'menu' ? 0 : clamp(me.s / path.finish, 0, 1); me.vis.dirt((T.snow ? .5 : wet ? .55 : STAGES[stI].id === 'mesa' ? .8 : STAGES[stI].id === 'city' ? .3 : .45) * far ** .6, T.snow ? 0x9a9c9e : STAGES[stI].id === 'mesa' ? 0xa06a48 : wet ? 0x5a5044 : 0x7a6a56); } // the further, the dirtier
     world.update(clock, cam.position, me.s, dt); carSun.value += (world.sunAt(me.s, g.position.x, g.position.z) - carSun.value) * Math.min(1, dt * 7 || 1); R.toneMappingExposure = T.exposure * (1 + Math.max(tunnelMix * .7, (1 - carSun.value) * .5)); pts.material.uniforms.h.value = innerHeight * ratio * .9; { const u = pts.material.uniforms; u.sun.value.copy(world.sun).transformDirection(cam.matrixWorldInverse); u.sunC.value.copy(sunL.color).multiplyScalar(sunL.intensity * .23 * (1 - tunnelMix)); u.amb.value.copy(hemi.color).multiplyScalar(hemi.intensity * (T.night ? .5 : .3)); }
     if (mode !== 'menu' && (frames & 1 || forced)) hud(); if (cockpit.g.visible) { cockpit.wheel.rotation.z = -me.steer * 1.5; cockpit.update(me); if (frames % 2 && !skip) { mirrorCam.position.copy(cam.position); mirrorCam.quaternion.copy(g.quaternion); mirrorCam.rotateY(Math.PI); mirrorCam.translateZ(-2.4); const sh = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false; const tm = R.toneMapping; R.toneMapping = THREE.NoToneMapping; R.setRenderTarget(mirrorRT); R.render(scene, mirrorCam); R.setRenderTarget(null); R.toneMapping = tm; R.shadowMap.autoUpdate = sh; } }
   }
