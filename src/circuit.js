@@ -285,7 +285,7 @@ export function buildRing(st, p, mood = 0) {
   const rain = T.rain ? W.rainfall(T, R, own) : null; if (rain) root.add(rain);
 
   return {
-    root, T, sun, dome, mesa: false, lamps: W.nearest(night ? MASTS.map(([x, y, z]) => ({ x, y, z, h2: 1500, q: 1.5, r: 2.5, c: new THREE.Color(T.sun).multiplyScalar(T.sunI * sun.y * 1.435).toArray() })) : [], 26000), roadEnv: roadM.envMapIntensity, floodlit: night, tunnelAt: () => 0,
+    root, T, sun, dome, mesa: false, lamps: W.nearest(night ? MASTS.map(([x, y, z]) => ({ x, y, z, h2: 1500, q: 1.5, r: 2.5, c: new THREE.Color(T.sun).multiplyScalar(T.sunI * sun.y * 1.435).toArray() })) : [], 26000), roadEnv: roadM.envMapIntensity, floodlit: night, close() {}, tunnelAt: () => 0,
     ground: (r, s, off) => { const [x, , z] = P(r, s * off); return new THREE.Vector3(x, ground(x, z), z); },
     lights(n) { lamps.forEach((o, i) => { o.material.emissiveIntensity = (i >> 1) < n ? 9 : 0; }); }, // how many of the five pairs of start lights are lit
     update(t, cam, s, dt) { W.WIND.value = t; if (rain) rain.userData.follow(t, cam, dt); dome.position.copy(cam); dome.material.uniforms.t.value = t; wheel.userData.turn(t); for (const [o, u] of near) o.visible = (u.x - cam.x) ** 2 + (u.z - cam.z) ** 2 < 200000; const k = W.CLOUD.k.value; k.x = t * .0022; k.y = t * .0011; },

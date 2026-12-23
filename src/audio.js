@@ -144,7 +144,8 @@ export function driveAudio(c, live, env = {}) {
 // ---- effects ----
 function tone(type, f, t, a, len, to = sfxB, f2, att = .004) { const o = ac.createOscillator(), g = G(0, to); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + att); g.gain.setTargetAtTime(0, t + att, len / 4); o.connect(g); o.start(t); o.stop(t + len * 1.6 + att); return o; }
 const bell = (f, t, a, len) => { tone('sine', f, t, a, len); tone('sine', f * 2.01, t, a * .35, len * .6); tone('triangle', f * 3.99, t, a * .12, len * .3); };
-const pop = g => hitB(buf.pop[R() * 4 | 0], g, { rate: .8 + R() * .5 }), hz = m => 440 * 2 ** ((m - 69) / 12), run = (notes, gap, a, len) => notes.forEach((n, i) => bell(hz(n), ac.currentTime + i * gap, a, len));
+export const bang = { v: 0 }; // how hard your exhaust just popped: the flame you see is the one you hear
+const pop = g => { bang.v = Math.min(1, .35 + g * 1.6); hitB(buf.pop[R() * 4 | 0], g, { rate: .8 + R() * .5 }); }, hz = m => 440 * 2 ** ((m - 69) / 12), run = (notes, gap, a, len) => notes.forEach((n, i) => bell(hz(n), ac.currentTime + i * gap, a, len));
 const FX = {
   hit(p) { const a = clamp(p / 25, .06, 1), t = ac.currentTime; hitB(buf.crunch[R() * 2 | 0], .12 + a * .78, { rate: 1.25 - a * .35 + R() * .1 }); if (p > 4) hitB(buf.thud, a * .5, { rate: 1.3 - a * .5 + R() * .15 }); if (p > 12) hitB(buf.glass[R() * 2 | 0], a * .34, { t: t + .04, rate: .85 + R() * .3 }); },
   tumble(p) { const a = clamp(p / 12, .2, 1); hitB(buf.thud, a * .7, { rate: .6 + R() * .3 }); hitB(buf.crunch[R() * 2 | 0], a * .4, { rate: .75 + R() * .5 }); if (R() < .6) hitB(buf.glass[R() * 2 | 0], a * .2, { rate: .8 + R() * .5 }); },

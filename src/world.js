@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { STEP, ROAD, WALL, rng, noise, fbm, smooth, clamp, lerp, sample } from './sim.js';
 import { buildRing } from './circuit.js';
+import { BEAMS, BEAM, CARLIGHTS } from './shade.js';
 
 const AZ = [.83, -.56]; // sun azimuth (x, z), shared by every stage so the fog glow can be a constant
 // Photographed skies (Poly Haven, CC0; see blender/scans.py). el = the real sun's height in degrees; the colours are measured from the photo, so fog, sea and far hills match it.
@@ -195,7 +196,7 @@ function ocean(T, sun) {
   const o = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), m); o.frustumCulled = false; o.renderOrder = 9; /* after the land, so hidden water costs nothing */ return o;
 }
 
-// ---- art baked by blender/nature.py ----
+// ---- art baked in Blender ----
 const tl = new THREE.TextureLoader(), pic = f => tl.loadAsync(new URL(`../models/${f}`, import.meta.url).href), tile = async f => { const q = await pic(f); q.wrapS = q.wrapT = THREE.RepeatWrapping; q.anisotropy = 8; return q; };
 export const bc3 = async (f, w, H = w / 2) => { // GPU block compression with every mip level (blender/plants.py)
   const d = new Uint8Array(await new Response((await fetch(new URL(`../models/${f}.bc3.gz`, import.meta.url))).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), mips = []; let h = H, o = 0;
@@ -255,9 +256,9 @@ const BUMP = 'vec3 bump(vec3 N, vec2 n, vec2 uv, vec3 P){ vec3 px=dFdx(P), py=dF
 export const CLOUD = { tex: { value: null }, k: { value: new THREE.Vector3() } }, SHADE = `float cs=1.-uCk.z*smoothstep(.4,.62,texture2D(uCl,vW*.00085+uCk.xy).r), sv=max(0.,1.-vL.x)*cs; reflectedLight.directDiffuse*=sv; reflectedLight.indirectDiffuse*=(1.-vL.y*.75)*(1.+.3*(1.-sv));`;
 export const FOOT = { t: { value: null }, k: { value: new THREE.Vector4() } }; // where plants and stones stand: 2 m squares of shade and leaf litter that the ground is drawn with
 export const relief = (m, key, uni, vs, map, normal, light = '') => { m.customProgramCacheKey = () => key; m.onBeforeCompile = s => {
-  for (const k in uni) s.uniforms[k] = { value: uni[k] }; s.uniforms.uCl = CLOUD.tex; s.uniforms.uCk = CLOUD.k; s.uniforms.uFt = FOOT.t; s.uniforms.uFk = FOOT.k; const std = s.fragmentShader.includes('directSpecular *') || m.isMeshStandardMaterial;
+  for (const k in uni) s.uniforms[k] = { value: uni[k] }; s.uniforms.uCl = CLOUD.tex; s.uniforms.uCk = CLOUD.k; s.uniforms.uFt = FOOT.t; s.uniforms.uFk = FOOT.k; const std = s.fragmentShader.includes('directSpecular *') || m.isMeshStandardMaterial; if (light.includes('beamP')) { Object.assign(s.uniforms, BEAMS); s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('#if ( NUM_SPOT_LIGHTS > 0 ) && defined', '#if 0 && defined')); } // this surface works out headlights by itself
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 l; varying vec2 vL, vW;' + (vs ? 'attribute float k; varying float vK, vY; varying vec2 vG;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\nvL = l;' + (vs ? 'vK = k; vG = uv; vY = position.y;' : '')).replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 q = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\n q = instanceMatrix * q;\n#endif\n vW = (modelMatrix * q).xz; }');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vL, vW; uniform sampler2D uCl, uFt; uniform vec3 uCk; uniform vec4 uFk;' + (vs ? 'varying float vK, vY; varying vec2 vG;' : '') + Object.keys(uni).map(k => `uniform sampler2D ${k};`).join('') + BUMP).replace('#include <map_fragment>', map).replace('#include <normal_fragment_maps>', normal).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SHADE + (std ? 'reflectedLight.directSpecular*=sv; reflectedLight.indirectSpecular*=1.-vL.y*.8;' : '') + light);
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vL, vW; uniform sampler2D uCl, uFt; uniform vec3 uCk; uniform vec4 uFk;' + (vs ? 'varying float vK, vY; varying vec2 vG;' : '') + Object.keys(uni).map(k => `uniform sampler2D ${k};`).join('') + (light.includes('beamP') ? BEAM : '') + BUMP).replace('#include <map_fragment>', map).replace('#include <normal_fragment_maps>', normal).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SHADE + (std ? 'reflectedLight.directSpecular*=sv; reflectedLight.indirectSpecular*=1.-vL.y*.8;' : '') + light);
 }; return m; };
 // What traffic does to tarmac, placed by metres along (rS) and across (rD) the road so it never repeats: packed stones (blender/asphalt.py), polished wheel tracks with
 // an oily stripe between them, rubber laid along the racing line of each bend (lineT: where it runs, how much), now and then newer asphalt or hairline cracks, worn paint.
@@ -532,7 +533,7 @@ export function buildWorld(st, p, oneWay, mood = 0) {
   const lineT = own(new THREE.DataTexture(lineD, n, 1, THREE.RGBAFormat, THREE.HalfFloatType)); lineT.minFilter = lineT.magFilter = THREE.LinearFilter; lineT.needsUpdate = true;
   const roadM = std({ map: own(roadTexture(st, R, oneWay, T.snow)), roughness: wet ? 1 : T.night ? .88 : .6, roughnessMap: rough, envMapIntensity: wet ? (T.night ? 1.6 : T.snow ? .7 : 1.1) : T.night ? 1 : .55 }); if (wet && !city && !T.snow) roadM.color.setScalar(.68); else if (!wet && !T.night) roadM.color.setScalar(.7); relief(roadM, 'road' + wet + !!T.snow + n, T.snow ? { tarT } : { tarT, wearT, aspT, lineT }, false, `#include <map_fragment>
  vec2 aU=vMapUv*vec2(6.,7.2); vec3 aT=texture2D(tarT,aU).rgb; float aM=texture2D(tarT,vMapUv*vec2(1.3,1.1)).r; float aL=texture2D(tarT,vW*.021).r; ${T.snow ? 'diffuseColor.rgb*=(.3+1.4*aT.r)*(.55+.9*aM)*(.62+.76*aL);' : ROADWEAR.replace('LK', (1 / (n * STEP)).toFixed(9))}`, T.snow ? `normal=bump(normal,(aT.gb-.5)*${wet ? ".35" : "1.5"},aU,-vViewPosition);` : `normal=bump(normal,(sT.gb-.5)*${wet ? '.4' : '1.5'}*(1.-.5*max(pt,rub)),vec2(rD,rS)/2.1,-vViewPosition);roughnessFactor*=(1.-.12*track)*(1.-.22*rub)*(1.-.2*pt)*(1.-.1*oil)*(1.12-.3*sT.r);`,
-    T.snow ? '' : `{ float al=(abs(fract(vMapUv.y*2.+.5)-.5))*10.; vec2 q=1.+(al*al+vec2(rD-5.2,rD+5.2)*vec2(rD-5.2,rD+5.2))/43.; reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.62,.31)*2.1*clamp(vL.x-1.,0.,1.)*(1./(q.x*q.x)+1./(q.y*q.y)); }${T.night ? (wet ? 'reflectedLight.directSpecular*=.2;' /* no moon to mirror through rain cloud */ : '') + STREET(city, wet) : ''}`); // tunnel lamps, every 10 m
+    T.snow ? '' : `{ float al=(abs(fract(vMapUv.y*2.+.5)-.5))*10.; vec2 q=1.+(al*al+vec2(rD-5.2,rD+5.2)*vec2(rD-5.2,rD+5.2))/43.; reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.62,.31)*2.1*clamp(vL.x-1.,0.,1.)*(1./(q.x*q.x)+1./(q.y*q.y)); }${T.night ? (wet ? 'reflectedLight.directSpecular*=.2;' /* no moon to mirror through rain cloud */ : '') + STREET(city, wet) + CARLIGHTS(T.snow ? '0.' : 'pt', wet ? .045 : .3) : ''}`); // tunnel lamps, every 10 m
   ribbon([[-ROAD, 0], [-4, 0], [0, 0], [4, 0], [ROAD, 0]], roadM, 0, n - 1, { us: [0, .5 - 4 / 16.8, .5, .5 + 4 / 16.8, 1] });
   const skip = i => tun[i];
   // Cast concrete (blender/concrete.py): 3 m panels, each with its own tone and mirrored at random; damp and road dirt climb from the foot, tyres leave black scuffs, rain leaves the top edge stained.
