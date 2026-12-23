@@ -38,7 +38,7 @@ export const CHAPTERS = [
   { name: 'EVERY ROAD AT ONCE', stars: 96, events: [
     E('hunt', 17, 1, 'Cold Start', .54, 4.7, 32000, 'near 8'), E('knockout', 20, 3, 'Night Shift', .48, 4.8, 34000, 'lead 45'), E('style', 23, 1, 'Encore', 0, 4.8, 32000, 'drift 4', { k: 2.4 }), E('race', 19, 0, 'The Hard Way', .48, 4.9, 38000, 'clean 3', { traffic: 1 }), E('cup', 0, 0, 'Grand Tour', .28, 5, 90000, 'start 1', CUP([0, 0], [8, 0], [10, 0], [9, 1], [11, 0])), E('duel', 16, 2, 'The Cartographer', .5, 5.1, 120000, 'lead 60', boss('The Cartographer', 'aurelian'))] },
   { name: 'MERIDIAN RING', stars: 30, events: [
-    E('race', 24, 0, 'Track Day', .6, 1.9, 10000, 'clean 6', RING), E('trial', 24, 1, 'Qualifying', 0, 1.9, 9000, 'clean 2', RING), E('race', 25, 0, 'Reverse Grid', .65, 2.1, 12000, 'lead 60', RING), E('race', 24, 2, 'Floodlights', .7, 2.2, 13000, 'start 1', RING), E('knockout', 25, 1, 'Elimination', .7, 2.3, 14000, 'tow 15', RING), E('cup', 24, 0, 'The Meridian Title', .6, 2.5, 32000, 'lead 90', { ...RING, ...CUP([24, 0], [25, 1], [24, 2]) })] },
+    E('race', 24, 0, 'Track Day', .4, 1.9, 10000, 'clean 6', RING), E('trial', 24, 1, 'Qualifying', 0, 1.9, 9000, 'clean 2', RING), E('race', 25, 0, 'Reverse Grid', .5, 2.1, 12000, 'lead 60', RING), E('race', 24, 2, 'Floodlights', .7, 2.2, 13000, 'start 1', RING), E('knockout', 25, 1, 'Elimination', .6, 2.3, 14000, 'tow 15', RING), E('cup', 24, 0, 'The Meridian Title', .55, 2.5, 32000, 'lead 90', { ...RING, ...CUP([24, 0], [25, 1], [24, 2]) })] },
 ];
 CHAPTERS.forEach((c, i) => c.events.forEach((e, j) => e.id = `${i}.${j}`)); // saves are keyed by these: add chapters at the end, never reorder
 export const EVENTS = CHAPTERS.flatMap(c => c.events), STARS = EVENTS.length * 3;
