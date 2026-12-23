@@ -121,7 +121,7 @@ const FAR = {
   city: (x, z, r) => { const c = Math.floor(Math.atan2(z, x) * 42), k = noise(c * 7.31 + 500, 3.7), b = fbm(x / 1500 + 40, z / 1500 + 40, 2); return r > 2100 ? 60 + 620 * k * k * smooth(.35, .62, b) * (r < 2700 ? .7 : 1) : 0; },
 };
 export function range(st, T, sun, own, rockT) {
-  const NA = 640, NR = 15, H = FAR[st.id], g = new THREE.Group(), sunC = new THREE.Color(T.sun).multiplyScalar(T.sunI / Math.PI), h0 = new THREE.Color(T.hemi[0]).multiplyScalar(T.hemi[2] / Math.PI), h1 = new THREE.Color(T.hemi[1]).multiplyScalar(T.hemi[2] / Math.PI);
+  const NA = 640, NR = 15, H = FAR[st.id], g = new THREE.Group(), sunC = new THREE.Color(T.sun).multiplyScalar(T.high ? .12 : T.sunI / Math.PI), h0 = new THREE.Color(T.hemi[0]).multiplyScalar(T.hemi[2] / Math.PI), h1 = new THREE.Color(T.hemi[1]).multiplyScalar(T.hemi[2] / Math.PI);
   const [lo, hi, rk, rk2] = { pass: [0x33472c, 0x54603a, 0x55585c, 0x7c8086], coast: [0x5c5c34, 0x7c7446, 0x7a6350, 0x9a8264], mesa: [0x9a6844, 0xb48458, 0x8c4228, 0xb86a40], city: [0x14161e, 0x1c1e28, 0x1a1c26, 0x242632] , ring: [0x33472a, 0x4c5c34, 0x46543a, 0x5c6648] }[st.id].map(q => new THREE.Color(q)), snow = new THREE.Color(0xe6edf5);
   const pos = new Float32Array(NA * NR * 3), col = new Float32Array(NA * NR * 3), uv = new Float32Array(NA * NR * 2), N = new THREE.Vector3(), C = new THREE.Color(), D = new THREE.Color();
   for (let a = 0; a < NA; a++) for (let j = 0; j < NR; j++) {
