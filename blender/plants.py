@@ -6,7 +6,8 @@ import bpy, sys, math, json, gzip, random, numpy as np
 from mathutils import Vector
 SRC, OUT, REG, *ONLY = sys.argv[sys.argv.index('--') + 1:]; import os, tempfile; TMP = os.path.join(tempfile.gettempdir(), 'plants_%s_%d.npy'); SIDES = 16
 # rows of the atlas: (model, object name contains, cell height px, crop: metres up to keep or 0)
-SETS = {'pass': [('fir_sapling_medium', '_a_', 1024), ('fir_sapling_medium', '_b_', 1024), ('fir_sapling_medium', '_c_', 1024), ('searsia_lucida', 0, 512), ('grass_medium_02', 0, 512)],
+SETS = {'wood': [('fir_sapling_medium', '_a_', 1024), ('fir_sapling_medium', '_b_', 1024), ('fir_sapling_medium', '_c_', 1024), ('fern', 0, 512), ('grass_medium_02', 0, 512)],
+        'pass': [('fir_sapling_medium', '_a_', 1024), ('fir_sapling_medium', '_b_', 1024), ('fir_sapling_medium', '_c_', 1024), ('searsia_lucida', 0, 512), ('grass_medium_02', 0, 512)],
         'coast': [('island_tree_02', 0, 1024), ('searsia_burchellii', 0, 1024), ('searsia_burchellii', 1, 1024), ('searsia_lucida', 0, 512), ('grass_medium_02', 0, 512)],
         'mesa': [('quiver_tree_01', 0, 1024), ('wild_rooibos_bush', 0, 1024), ('shrub_02', 0, 1024), ('wild_rooibos_bush', 1, 512), ('grass_medium_02', 0, 512)]}
 W = 8192 // SIDES; H = sum(r[2] for r in SETS[REG]); COL, NRM = np.zeros((H, 8192, 4), np.float32), np.zeros((H, 8192, 4), np.float32); COL[..., 3] = 0; NRM[...] = (.5, .5, 1, 1)
@@ -14,12 +15,36 @@ def cutout(m):  # these downloads carry no alpha: needles sit on black
     t = m.node_tree; b = next(n for n in t.nodes if n.type == 'BSDF_PRINCIPLED'); l = b.inputs['Base Color'].links
     if not l: return
     c = l[0].from_socket; r = t.nodes.new('ShaderNodeMapRange'); r.inputs['From Min'].default_value = .004; r.inputs['From Max'].default_value = .016; g = t.nodes.new('ShaderNodeRGBToBW'); t.links.new(c, g.inputs[0]); t.links.new(g.outputs[0], r.inputs[0]); t.links.new(r.outputs[0], b.inputs['Alpha'])
+def matt(name, lo, hi, scale):  # a plain material mottled between two colours
+    m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; n = t.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = scale; r = t.nodes.new('ShaderNodeValToRGB'); r.color_ramp.elements[0].position, r.color_ramp.elements[1].position = .35, .65
+    r.color_ramp.elements[0].color, r.color_ramp.elements[1].color = (*lo, 1), (*hi, 1); t.links.new(n.outputs[0], r.inputs[0]); t.links.new(r.outputs[0], next(q for q in t.nodes if q.type == 'BSDF_PRINCIPLED').inputs['Base Color']); return m
+def mesh(name, V, F, mat): me = bpy.data.meshes.new(name); me.from_pydata(V, [], F); me.materials.append(mat); o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o); return o
+def tube(V, F, path, rad, n=14):  # a round stem along a line of points
+    b = len(V)
+    for (x, y, z), q in zip(path, rad): V += [(x + q * math.cos(k / n * math.tau), y + q * math.sin(k / n * math.tau), z) for k in range(n)]
+    F += [(b + i * n + k, b + i * n + (k + 1) % n, b + (i + 1) * n + (k + 1) % n, b + (i + 1) * n + k) for i in range(len(path) - 1) for k in range(n)]
+def stilt(keep, seed):  # forest spruce: shade has killed the lower branches, so the crown sits on a tall bare trunk with a few dead stubs
+    rn = random.Random(seed); lift = 6.5 + rn.random() * 2.5; V, F = [], []; pts = [(.12 * math.sin(z * .3 + seed), .1 * math.sin(z * .23), z) for z in [i * .4 for i in range(int((lift + 3.4) / .4))]]; tube(V, F, pts, [.21 * (1 - .062 * q[2]) + .16 * math.exp(-q[2] * 2.2) for q in pts])
+    for i in range(26): z = 1.4 + rn.random() * lift; a = rn.random() * 6.28; l = .3 + rn.random() * 1.5 * (.4 + z / lift); tube(V, F, [(q * l * math.cos(a), q * l * math.sin(a), z - .25 * q * q * l) for q in (0, .35, .7, 1)], [.028, .02, .013, .005], 5)
+    for o in keep: o.location.z += lift; o.scale = [o.scale[0] * .72, o.scale[1] * .72, o.scale[2] * .98]
+    tr = mesh('trunk', V, F, matt('bark', (.022, .016, .012), (.085, .066, .05), 9)); tr.location = (keep[0].location.x, keep[0].location.y, 0); return [tr]
+def ferns(seed=5):  # nine lady ferns: a ring of arching fronds, each with rows of tapering leaflets
+    rn = random.Random(seed); out = []; mats = [matt('f%d' % i, lo, hi, 5) for i, (lo, hi) in enumerate([((.03, .075, .012), (.085, .17, .03)), ((.045, .10, .018), (.12, .21, .04)), ((.12, .12, .025), (.24, .20, .05))])]
+    for c in range(9):
+        V, F = [], []; q = 0 if c == 0 else .45 + rn.random() * .6; f = c * 2.4; cx, cy, size = q * math.cos(f), q * math.sin(f), rn.uniform(.75, 1.25) * (1.1 - .3 * q)
+        for k in range(13):
+            a = k / 13 * math.tau + rn.random() * .4; L = size * rn.uniform(.75, 1.1); up = rn.uniform(.55, 1.05); d = Vector((math.cos(a), math.sin(a), 0)); side = Vector((-d.y, d.x, 0)); at = lambda s: Vector((cx, cy, 0)) + d * (L * (.12 * s + .72 * s ** 1.7)) + Vector((0, 0, L * up * (1.25 * s - .82 * s ** 2.4)))
+            for j in range(2, 30):
+                s = j / 30; w = L * .24 * math.sin(math.pi * min(1, s * .93 + .07)) ** .8 * (1.15 - s * .6); p, n = at(s), at(s + .034)
+                for e in (-1, 1): tip = p + side * e * w + (n - p) * 1.3 - Vector((0, 0, w * .28)); m = p.lerp(tip, .45); b = len(V); V += [tuple(p), tuple(m - (n - p) * .32), tuple(tip), tuple(m + (n - p) * .55)]; F.append((b, b + 1, b + 2, b + 3))
+        out.append(mesh('fern%d' % c, V, F, mats[2 if rn.random() < .16 else c % 2]))
+    return out
 y0 = 0; info = []
 for row, (model, pick, ch) in enumerate(SETS[REG]):
     if ONLY and int(ONLY[0]) != row: y0 += ch; continue
     if not ONLY and os.path.exists(TMP % (REG, row)): d = np.load(TMP % (REG, row)); COL[y0:y0 + ch] = d[..., :4]; NRM[y0:y0 + ch] = d[..., 4:]; y0 += ch; continue
-    bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=f'{SRC}/{model}/{model}.gltf'); sc = bpy.context.scene
-    ob = sorted([o for o in sc.objects if o.type == 'MESH'], key=lambda o: -o.dimensions.z); keep = [o for o in ob if pick in o.name] if isinstance(pick, str) else [ob[min(pick, len(ob) - 1)]]
+    bpy.ops.wm.read_factory_settings(use_empty=True); own = model == 'fern'; own or bpy.ops.import_scene.gltf(filepath=f'{SRC}/{model}/{model}.gltf'); sc = bpy.context.scene; own and ferns()
+    ob = sorted([o for o in sc.objects if o.type == 'MESH'], key=lambda o: -o.dimensions.z); keep = ob[:] if own else [o for o in ob if pick in o.name] if isinstance(pick, str) else [ob[min(pick, len(ob) - 1)]]
     print('HAVE', model, [(o.name, [round(v, 2) for v in o.dimensions]) for o in ob][:8])
     if 'grass' in model:  # one blade cluster is too thin to read from a car: plant a clump of all the variants
         rn = random.Random(3); keep = []
@@ -28,10 +53,11 @@ for row, (model, pick, ch) in enumerate(SETS[REG]):
     if 'fir' in model:  # a sapling is see-through: turned copies of itself fill the crown out to a grown tree
         o = keep[0]
         for turn, k in ((1.9, .93), (4.1, .84), (5.3, .7)): c = o.copy(); sc.collection.objects.link(c); c.rotation_mode = 'XYZ'; c.rotation_euler = (0, 0, turn); c.scale = [v * k for v in (1.08, 1.08, 1)]; keep.append(c)
+        if REG == 'wood' and row in (1, 2): keep += stilt(keep, row)
         bpy.context.view_layer.update()
     for o in ob:
         if o not in keep: bpy.data.objects.remove(o)
-    soft = {m['name'] for m in json.load(open(f'{SRC}/{model}/{model}.gltf')).get('materials', []) if m.get('alphaMode', 'OPAQUE') != 'OPAQUE'}
+    soft = set() if own else {m['name'] for m in json.load(open(f'{SRC}/{model}/{model}.gltf')).get('materials', []) if m.get('alphaMode', 'OPAQUE') != 'OPAQUE'}
     for m in bpy.data.materials:
         if m.name in soft: cutout(m)
     print('SOFT', model, soft)
