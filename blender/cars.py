@@ -556,6 +556,7 @@ def details(key, S):
             for p, q in zip(rows, rows[1:]): bm.faces.new((p[0], p[1], q[1], q[0]))
             c = bm.verts.new((s * .62, ay, R));
             for p, q in zip(rows, rows[1:]): bm.faces.new((p[0], q[0], c))
+            if s < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces[:])   # mirrored, so inside out: you could see daylight through the left wheels
             o.append(obj('well', bm, 'gap'))
     fl = st[4][2][0][1]; mid = (f + r) / 2; o.append(box('floor', 'gap', (1.0, st[0][0] - st[-1][0] - .5, .03), (0, (st[0][0] + st[-1][0]) / 2, fl + .03), bev=0)); o.append(box('floor2', 'gap', (1.7, f - r - 2 * ARCH - .02, .03), (0, mid, fl + .02), bev=0))
     # cabin
