@@ -82,7 +82,7 @@ function sky(T, sun) {
     uniforms: { map: { value: skyT[f] }, k: { value: new THREE.Vector3(...tint).multiplyScalar(gain) }, hor: { value: c(T.fog) }, a0: { value: Math.atan2(sun.z, sun.x) }, hz: { value: T.haze ?? .5 }, sun: { value: sun }, t: { value: 0 } },
     vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); gl_Position.z = gl_Position.w * .99999; }',
     fragmentShader: `varying vec3 d; uniform sampler2D map; uniform vec3 k,hor,sun; uniform float a0,hz;
-      void main(){ vec3 v=normalize(d); float e=asin(clamp(v.y,-1.,1.))/1.5708; vec3 q=texture2D(map,vec2((atan(v.z,v.x)-a0)/6.28319+.5,max(e,.004))).rgb; q*=q; vec3 c=min(q/(1.004-q),vec3(60.))*k;
+      void main(){ vec3 v=normalize(d); float e=asin(clamp(v.y,-1.,1.))/1.5708; vec3 q=textureLod(map,vec2((atan(v.z,v.x)-a0)/6.28319+.5,max(e,.004)),0.).rgb; q*=q; vec3 c=min(q/(1.004-q),vec3(60.))*k;
         vec3 h=hor*(1.+vec3(.55,.3,.08)*pow(max(0.,dot(normalize(v.xz),normalize(sun.xz))),6.)); gl_FragColor=vec4(mix(h,c,smoothstep(-.01,.05+.1*hz,v.y)),1.); }` })); }
   return new THREE.Mesh(new THREE.SphereGeometry(3500, 48, 32), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
@@ -132,21 +132,29 @@ function range(st, T, sun, own, rockT) {
     G.setAttribute('position', cut(pos, 3)); G.setAttribute('color', cut(col, 3)); G.setAttribute('uv', cut(uv, 2)); for (let a = 0; a < 64; a++) for (let j = 0; j < NR - 1; j++) { const e = a * NR + j; ix.push(e, e + 1, e + NR, e + 1, e + NR + 1, e + NR); } G.setIndex(ix); const o = new THREE.Mesh(G, m); o.renderOrder = 9; g.add(o); }
   return g;
 }
+// The sea: one tile of wind waves (blender/water.py) laid at four sizes, each running its own way. It mirrors the photographed sky, less so where the waves are too far off
+// to see one by one (Bruneton's average for a rough sea), and the sun glitters off every slope that faces it.
 function ocean(T, sun) {
-  const m = new THREE.ShaderMaterial({
-    uniforms: { t: { value: 0 }, sun: { value: sun }, deep: { value: new THREE.Color(0x0a3140) }, hor: { value: new THREE.Color(T.fog) }, mid: { value: new THREE.Color(T.mid) }, sc: { value: new THREE.Color(T.sun) }, fd: { value: T.fogD }, shT: { value: null }, shK: { value: new THREE.Vector4() }, lit: { value: T.night ? .1 : Math.min(1.1, .45 + T.sunI * .14) } },
+  const [f, gain, tint = [1, 1, 1]] = T.photo, wind = T.rain ? 1.7 : 1, m = new THREE.ShaderMaterial({
+    uniforms: { t: { value: 0 }, sun: { value: sun }, map: { value: skyT[f] }, k: { value: new THREE.Vector3(...tint).multiplyScalar(gain) }, a0: { value: Math.atan2(sun.z, sun.x) }, wT: { value: seaT }, hor: { value: new THREE.Color(T.fog) }, sc: { value: new THREE.Color(T.sun) }, fd: { value: T.fogD }, shT: { value: null }, shK: { value: new THREE.Vector4() }, sunI: { value: T.night ? .5 : T.sunI }, lit: { value: T.night ? .06 : Math.min(1.1, .45 + T.sunI * .14) } },
     vertexShader: 'varying vec3 w; void main(){ vec4 p=modelMatrix*vec4(position,1.); w=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }',
-    fragmentShader: `varying vec3 w; uniform sampler2D shT; uniform vec4 shK; uniform float t,fd,lit; uniform vec3 sun,deep,hor,mid,sc;
-      float h(vec2 p){ return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y); }
-      float H(vec2 p){ return n(p*.05+t*.25)*2.2+n(p*.17-t*.5)*.8+n(p*.6+t*.9)*.22; }
-      void main(){ vec3 V=cameraPosition-w; float D=length(V); V/=D; float e=.4+D*.004; float a=H(w.xz),b=H(w.xz+vec2(e,0)),c=H(w.xz+vec2(0,e)); vec3 N=normalize(vec3((a-b)/e*.55,1.,(a-c)/e*.55));
-        float F=.03+.97*pow(1.-max(0.,dot(N,V)),5.); vec3 R=reflect(-V,N); vec3 S=mix(hor,mid,smoothstep(0.,.4,R.y)); vec3 col=mix(deep*(.7+a*.2),S,min(1.,F));
-        col+=sc*pow(max(0.,dot(R,sun)),180.)*7.; col+=sc*pow(max(0.,dot(R,normalize(sun+vec3(0,.12,0)))),14.)*.25;
-        float s=texture2D(shT,(w.xz-shK.xy)*shK.zw).r; if(s>.01){ float q=n(w.xz*.11+t*.12), r=n(w.xz*.7-t*.35)*.6+n(w.xz*1.9+t*.5)*.4, wave=fract(s*2.6-t*.13+q*.7); // each swell runs in, breaks and thins out
-          float f=smoothstep(.62,.98,s+q*.18)*.9+smoothstep(.72,1.,wave)*smoothstep(.2,.65,s)*.75; f*=smoothstep(.34,.7,r+f*.16+max(0.,s-.92)*2.); col=mix(mix(col,vec3(.05,.3,.31)*lit,.45*s),mix(sc,vec3(1.),.6)*lit*.72,clamp(f*.92,0.,1.)); }
+    fragmentShader: `varying vec3 w; uniform sampler2D shT,wT,map; uniform vec4 shK; uniform float t,fd,lit,a0,sunI; uniform vec3 sun,hor,sc,k;
+      vec3 W(vec2 p,float size,vec2 dir,float v){ vec2 q=vec2(dot(p,dir),dot(p,vec2(-dir.y,dir.x)))/size; q.x-=t*v/size; vec3 s=(texture2D(wT,q).rgb-.5)*7.1; return vec3(s.x,s.y*dir.x-s.z*dir.y,s.y*dir.y+s.z*dir.x); } // height, slope in the world's x and z
+      void main(){ vec3 V=cameraPosition-w; float D=length(V); V/=D; vec2 p=w.xz;
+        vec3 a=W(p,310.,vec2(.94,.34),9.), b=W(p,83.,vec2(.77,-.64),5.), c=W(p,23.,vec2(.995,.1),2.6), d=W(p,6.1,vec2(.6,.8),1.3);
+        float near=exp(-D/260.), gust=.7+.6*texture2D(wT,p/1900.+t*.0006).r; vec2 sl=(a.yz*.06+b.yz*.085+(c.yz*.085+d.yz*.07*exp(-D/90.))*gust)*${wind.toFixed(1)};
+        float sg=mix(.17,.035,near)*gust*${wind.toFixed(1)}; vec3 N=normalize(vec3(-sl.x,1.,-sl.y)); float nv=max(.02,dot(N,V)); // sg: slopes too fine to see
+        float F=.02+.98*pow(1.-nv,5.*exp(-2.69*sg))/(1.+22.7*pow(sg,1.5))*mix(.72,1.,near); vec3 R=reflect(-V,N); R.y=abs(R.y)+sg*1.7; R=normalize(R);
+        vec2 su=vec2((atan(R.z,R.x)-a0)/6.28319+.5,max(asin(min(R.y,1.))/1.5708,.02)); vec3 q=vec3(0.); for(float i=-1.;i<1.5;i++) q+=textureLod(map,su+vec2(i*sg*.2,0.),mix(5.5,2.5,near)).rgb*(2.-abs(i))/4.; q*=q; vec3 S=min(q/(1.004-q),vec3(3.))*k; // smeared sideways, or a cloud's edge draws a line down the sea
+        float hgt=a.x*.5+b.x*.35+c.x*.15; vec3 body=(vec3(.004,.030,.058)+vec3(.0,.040,.038)*smoothstep(-.5,2.2,hgt)*(.4+.6*max(0.,dot(V,vec3(-sun.x,0.,-sun.z)))+.3))*lit*1.25${T.rain ? '*vec3(1.1,.72,.52)' : ''};
+        vec3 col=mix(body,S,F);
+        vec3 hv=normalize(V+sun); vec2 ds=-hv.xz/hv.y-sl; float s2=2.*sg*sg+.0022; col+=sc*sunI*min(14.,exp(-dot(ds,ds)/s2)/s2*.028*(.02+.98*pow(1.-max(0.,dot(hv,V)),5.))/max(.12,nv)); // sun glitter
+        float torn=c.x*.5+d.x*.35, cap=smoothstep(${T.rain ? '1.05,1.9' : '2.0,2.9'},a.x*.55+b.x*.8+(gust-1.)*.8)*smoothstep(-.1,.9,torn+.25); col=mix(col,mix(sc,vec3(1.),.6)*lit*${T.rain ? '.4' : '.62'},cap*.75);
+        float s=texture2D(shT,(p-shK.xy)*shK.zw).r; if(s>.01){ float wave=fract(s*2.6-t*.13+b.x*.09+c.x*.03); // each swell runs in, breaks and thins out
+          float f=smoothstep(.62,.98,s+b.x*.03)*.95+smoothstep(.66,1.,wave)*smoothstep(.2,.65,s)*.85; f*=smoothstep(-.7,.7,torn+f*.55-.25+max(0.,s-.92)*4.); col=mix(mix(col,vec3(.035,.24,.26)*lit,.5*s),mix(sc,vec3(1.),.6)*lit*.78,clamp(f,0.,1.)); }
         vec3 fc=hor*(1.+vec3(.55,.3,.08)*pow(max(0.,dot(-V,normalize(vec3(${AZ[0]},.08,${AZ[1]})))),6.)); gl_FragColor=vec4(mix(col,fc,1.-exp(-fd*fd*D*D*.55)),1.); }`,
   });
-  const o = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), m); o.frustumCulled = false; return o;
+  const o = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), m); o.frustumCulled = false; o.renderOrder = 9; /* after the land, so hidden water costs nothing */ return o;
 }
 
 // ---- art baked by blender/nature.py ----
@@ -156,8 +164,8 @@ const bc3 = async (f, w) => { // GPU block compression with every mip level (ble
   for (let W = w; ; W /= 2, h /= 2) { const l = W * h; mips.push({ data: d.subarray(o, o += l), width: W, height: h }); if (h <= 4) break; }
   const q = new THREE.CompressedTexture(mips, w, w / 2, THREE.RGBA_S3TC_DXT5_Format); q.minFilter = THREE.LinearMipmapLinearFilter; q.magFilter = THREE.LinearFilter; q.anisotropy = 4; q.needsUpdate = true; return q; };
 const scan = {}, skyT = {}, SURF = {}, PLANT = {}, NEAR3 = {}, WALL_T = []; // GPU copies are dropped with each road and come back by themselves when a road needs them again
-const [tarT, conT, paveT, wearT, aspT] = await Promise.all([tile('s_tarred_gravel.png'), tile('s_concrete.png'), tile('s_paving.png'), tile('s_wear.png'), tile('s_asphalt.png'), ...['rock_face_03', 'rock_08', 'cliff_side', 'withered_grass', 'sparse_grass', 'snow_02', 'dry_ground_rocks'].flatMap(n => [tile(`s_${n}.png`).then(q => { scan[n] = [q, scan[n]?.[1]]; }), tile(`c_${n}.jpg`).then(q => { scan[n] = [scan[n]?.[0], q]; })]),
-  ...Object.keys(SKIES).map(n => pic(`sky_${n}.jpg`).then(q => { q.wrapS = THREE.RepeatWrapping; q.generateMipmaps = false; q.minFilter = THREE.LinearFilter; skyT[n] = q; })), ...['pass', 'coast', 'mesa'].map(n => Promise.all([bc3(`p_${n}`, 8192), bc3(`n_${n}`, 4096)]).then(q => { PLANT[n] = q; })), ...['pass', 'coast'].map(n => Promise.all([bc3(`b_${n}`, 2048), fetch(new URL(`../models/b_${n}.json`, import.meta.url)).then(q => q.json())]).then(q => { q[0].colorSpace = THREE.SRGBColorSpace; NEAR3[n] = q; })), ...[0, 1, 2, 3].map(k => Promise.all([pic(`f_${k}.webp`), pic(`g_${k}.webp`)]).then(q => { q[0].colorSpace = THREE.SRGBColorSpace; q.forEach(o => { o.anisotropy = 8; }); WALL_T[k] = q; }))]);
+const [tarT, conT, paveT, wearT, aspT, seaT] = await Promise.all([tile('s_tarred_gravel.png'), tile('s_concrete.png'), tile('s_paving.png'), tile('s_wear.png'), tile('s_asphalt.png'), tile('s_water.png'), ...['rock_face_03', 'rock_08', 'cliff_side', 'withered_grass', 'sparse_grass', 'snow_02', 'dry_ground_rocks'].flatMap(n => [tile(`s_${n}.png`).then(q => { scan[n] = [q, scan[n]?.[1]]; }), tile(`c_${n}.jpg`).then(q => { scan[n] = [scan[n]?.[0], q]; })]),
+  ...Object.keys(SKIES).map(n => pic(`sky_${n}.jpg`).then(q => { q.wrapS = THREE.RepeatWrapping; skyT[n] = q; })), ...['pass', 'coast', 'mesa'].map(n => Promise.all([bc3(`p_${n}`, 8192), bc3(`n_${n}`, 4096)]).then(q => { PLANT[n] = q; })), ...['pass', 'coast'].map(n => Promise.all([bc3(`b_${n}`, 2048), fetch(new URL(`../models/b_${n}.json`, import.meta.url)).then(q => q.json())]).then(q => { q[0].colorSpace = THREE.SRGBColorSpace; NEAR3[n] = q; })), ...[0, 1, 2, 3].map(k => Promise.all([pic(`f_${k}.webp`), pic(`g_${k}.webp`)]).then(q => { q[0].colorSpace = THREE.SRGBColorSpace; q.forEach(o => { o.anisotropy = 8; }); WALL_T[k] = q; }))]);
 for (const [k, a, b] of [['coast', 'rock_face_03', 'withered_grass'], ['pass', 'rock_08', 'sparse_grass'], ['snow', 'rock_08', 'snow_02'], ['mesa', 'cliff_side', 'dry_ground_rocks'], ['city', 'rock_08', 'dry_ground_rocks']]) SURF[k] = [scan[a][0], scan[b][0], scan[a][1], scan[b][1]];
 for (const [q] of Object.values(PLANT)) q.colorSpace = THREE.SRGBColorSpace;
 // City walls (blender/facades.py). uv counts bays (2.6 m) and floors (3.2 m); uv.x < -5 means plain trim whose tone is uv.y. Behind the glass every bay is a real room: the shader walks the view ray to its walls, floor and ceiling.
