@@ -82,6 +82,7 @@ export async function makeGarage(R) {
       if (fell - dt < land && fell >= land) say('drip');
     },
     shade(car, eye) { // the cars' shadows, from the room's own light
+      for (const v of parked) v.lod(Math.max(5, v.g.position.distanceTo(eye)));
       const black = new THREE.Color(0), under = v => { const p = v.g.position, y = -v.g.rotation.y; v.under = { x: p.x, y: 0, z: p.z, yaw: y, pitch: 0, roll: 0 }; return { vis: v }; };
       shade(R, [car, ...parked].map(under), eye, { sky: scene.environment, env: 1, hemi: black, sun: black, dir: new THREE.Vector3(0, 1, 0), moon: 0, night: 0, head: 0 }, null);
     },

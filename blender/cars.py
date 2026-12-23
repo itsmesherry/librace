@@ -813,8 +813,7 @@ for key in [k for k in ('truck', 'bus') if k in WANT or not WANT]:
     reset(); b = big(key); print('CAR', key, sum(len(p.vertices) - 2 for p in b.data.polygons)); ao(b, 40, .6); bpy.ops.object.select_all(action='DESELECT'); b.select_set(True)
     bpy.ops.export_scene.gltf(filepath=f'{OUT}/{key}_lo.glb', export_format='GLB', use_selection=True, export_yup=True, export_texcoords=False, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False, export_extras=True)
 for key in [k for k in WANT if k in CARS] if WANT else CARS:
-    for tag, level in ((('', 3),) if PREV else (('', 4), ('_lo', 2))):
-        if tag == '' and CARS[key].get('plain') and not PREV: continue
+    for tag, level in ((('', 3),) if PREV else (('_lo', 2),) if CARS[key].get('plain') else (('', 4),)):  # everyday traffic is only ever built light
         reset(); S, body, wh = build(key, level)
         tri = lambda o: sum(len(p.vertices) - 2 for p in o.data.polygons); print('CAR', key + tag, 'body', tri(body), 'wheel', tri(wh[0]))
         if PREV: preview(key, S, body, wh); continue
