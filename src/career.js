@@ -4,7 +4,7 @@ export const PAR = [129, 136, 124, 131, 123, 125, 110, 119, 134, 156, 138, 148, 
 export const PRICE = { corvid: 0, ibex: 16000, solenne: 26000, halcyon: 38000, aurelian: 110000 };
 export const PARTS = { engine: ['Engine', 'Acceleration and top speed'], tyres: ['Tyres', 'Cornering grip'], brakes: ['Brakes', 'Shorter stops'], nitro: ['Nitro', 'Stronger, lasts longer'] };
 export const MAXUP = 5;
-const TIER = { corvid: 0, ibex: 1, solenne: 1.3, halcyon: 1.7, aurelian: 3 };
+export const TIER = { corvid: 0, ibex: 1, solenne: 1.3, halcyon: 1.7, aurelian: 3 };
 export const upCost = (id, lvl) => Math.round((1500 + (PRICE[id] || 0) * .06) * (lvl + 1) / 100) * 100;
 export function tuned(spec, up = {}, grip = 1) {
   const e = up.engine || 0; return { ...spec, accel: spec.accel * (1 + e * .05), vmax: spec.vmax * (1 + e * .018), gears: spec.gears.map(g => g * (1 + e * .018)), grip: spec.grip * (1 + (up.tyres || 0) * .03) * grip, brake: spec.brake * (1 + (up.brakes || 0) * .06) * (.5 + grip / 2), wet: grip, nitro: up.nitro || 0 };

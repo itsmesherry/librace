@@ -18,6 +18,7 @@ let store = {}; try { store = JSON.parse(localStorage.cb || '{}') || {}; } catch
 const COLORS = [0xd81e12, 0xf2b705, 0x0f3f8f, 0x0c5b3c, 0xe4e6e8, 0x17181c, 0x5a1670];
 
 const career = Object.assign(K.fresh(), store.career), set = Object.assign({ master: 8, music: 6, sfx: 10, kmh: 0, shake: 10, quality: 1, rumble: 1 }, store.set); store.career = career; store.set = set;
+for (const { id, mine, price, tier } of CARS) if (mine) { K.PRICE[id] = price; K.TIER[id] = tier; if (!career.own.includes(id)) career.own.push(id); } career.own = career.own.filter(id => K.carById(id) >= 0); // private cars are simply yours, and a save outlives the folder they came in
 const volumes = () => { audio.volMaster = set.master / 10; audio.volMusic = set.music / 10; audio.volSfx = set.sfx / 10; }; volumes();
 const speed = v => Math.abs(v) * (set.kmh ? 3.6 : MPH) | 0, unit = () => set.kmh ? 'km/h' : 'mph';
 

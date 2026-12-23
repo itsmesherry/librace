@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { clamp } from './sim.js';
+import { CARS, clamp } from './sim.js';
 
 const RAD = .345;
 const std = (color, roughness = .5, metalness = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
@@ -96,12 +96,14 @@ function split(node, wheel) { // -> { paint, glass, ..., trim }
 }
 // Above about 30 mph the spokes smear into a see-through disc, as they do on film.
 const blurG = new THREE.RingGeometry(.045, .27, 40, 1).rotateY(Math.PI / 2), blurMat = std(0x85888d, .35, .8, { transparent: true, opacity: .5, depthWrite: false });
-const plateMat = Object.fromEntries([['halcyon', 'HLC 010'], ['solenne', 'SOL 8GT'], ['ibex', 'IBX 006'], ['corvid', 'CRV 04R'], ['aurelian', 'ARL 001']].map(([k, txt]) => { const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#e8e6dc'; x.fillRect(0, 0, 512, 128); x.fillStyle = '#c8501e'; x.fillRect(0, 0, 44, 128); x.fillStyle = '#16181c'; x.font = '800 104px "DIN Condensed", "Avenir Next Condensed", Helvetica'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, 278, 70, 430); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return [k, std(0xffffff, .5, 0, { map: t })]; }));
-const TIPS = { halcyon: [-.17, -.06, .06, .17], solenne: [-.56, -.45, .45, .56], ibex: [-.09, .09], corvid: [.50, .60], aurelian: [-.07, .07] };
+// Cars that stay on this Mac: models/private is never committed, and the game is complete without it.
+const MINE = await fetch(new URL('../models/private/cars.json', import.meta.url)).then(r => r.json()).catch(() => []); CARS.push(...MINE);
+const plateMat = Object.fromEntries([...MINE.map(c => [c.id, c.plate]), ['halcyon', 'HLC 010'], ['solenne', 'SOL 8GT'], ['ibex', 'IBX 006'], ['corvid', 'CRV 04R'], ['aurelian', 'ARL 001']].map(([k, txt]) => { const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#e8e6dc'; x.fillRect(0, 0, 512, 128); x.fillStyle = '#c8501e'; x.fillRect(0, 0, 44, 128); x.fillStyle = '#16181c'; x.font = '800 104px "DIN Condensed", "Avenir Next Condensed", Helvetica'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, 278, 70, 430); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return [k, std(0xffffff, .5, 0, { map: t })]; }));
+const TIPS = { halcyon: [-.17, -.06, .06, .17], solenne: [-.56, -.45, .45, .56], ibex: [-.09, .09], corvid: [.50, .60], aurelian: [-.07, .07], ...Object.fromEntries(MINE.map(c => [c.id, c.tips])) };
 const loader = new GLTFLoader(), SPORT = ['halcyon', 'solenne', 'ibex', 'corvid', 'aurelian'], files = [...SPORT, ...[...SPORT, 'sedan', 'hatch', 'van', 'bus', 'truck'].map(k => k + '_lo')], SH = {};
 const BIG = { bus_lo: [[-2.75, 2.75], [1.142, 1.142]], truck_lo: [[-3.32, 3.2], [1.11, 1]] }; // their wheels are modelled into the body (blender/cars.py), so the files carry no axles
-await Promise.all(files.map(async f => {
-  const { scene } = await loader.loadAsync(new URL(`../models/${f}.glb`, import.meta.url).href), n = k => scene.getObjectByName(k), body = n('body'), u = body.userData, parts = split(body); parts.paint.computeBoundingBox(); const b = parts.paint.boundingBox;
+await Promise.all([...files, ...MINE.map(c => c.id)].map(async f => {
+  const { scene } = await loader.loadAsync(new URL(`../models/${files.includes(f) ? f : 'private/' + f}.glb`, import.meta.url).href), n = k => scene.getObjectByName(k), body = n('body'), u = body.userData, parts = split(body); parts.paint.computeBoundingBox(); const b = parts.paint.boundingBox;
   SH[f] = { parts, wheel: n('wheelF') && [split(n('wheelF'), true), split(n('wheelR'), true)], axles: BIG[f]?.[0] || u.axles, tw: BIG[f]?.[1] || u.tw, eye: u.eye, W: u.W, tipY: u.tipz, L: b.max.z - b.min.z, tail: b.max.z }; if (!(SH[f].axles?.length === 2 && SH[f].tw?.length === 2)) throw Error(f + ' has no wheel positions: it would be solid but never drawn');
 }));
 const CAB = await loader.loadAsync(new URL('../models/cockpit.glb', import.meta.url).href).then(({ scene }) => { const all = n => { return split(scene.getObjectByName(n)).trim; }; return { trim: all('body'), wheel: all('wheelF') }; });
