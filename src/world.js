@@ -21,7 +21,7 @@ const SKIES = {
   wasteland_clouds: { el: 7.4, hor: [.863, .990, .950], mid: [.748, 1.224, 1.532], top: [.280, .580, .911] },
 };
 export const THEMES = {
-  ring: { elev: .9, photo: ['kloofendal_48d_partly_cloudy', .4, [.92, 1, 1.02]], sun: 0xfff3e0, sunI: 4.4, hemi: [0xc4dcf4, 0x7e8488, 1.9], fog: 0xb6d0e2, fogD: .00042, cloud: .35, haze: .5, rays: .35, env: 1, exposure: .9 },
+  ring: { elev: .54, photo: ['rustig_koppie', .19, [1.28, 1, .74]], sun: 0xffeacb, sunI: 4.7, hemi: [0xc4d4ea, 0x84806c, 1.7], fogD: .00062, cloud: .4, haze: .7, rays: .5, env: .95, exposure: .88 },
   coast: { elev: .2, photo: ['belfast_sunset', .4, [1.05, 1, .92]], sun: 0xffb673, sunI: 4.6, hemi: [0xd8c4cf, 0x7a6248, 1.5], fog: 0xe0a184, fogD: .00052, top: 0x2b4f8c, mid: 0xc98f92, glow: 0xffa04d, cloud: .55, haze: .62, rays: 1, env: .95, exposure: .95, tint: [.98, 1.015, 1] },
   pass: { wood: 1, elev: .62, photo: ['sunflowers', .42, [.95, 1, 1.12]], sun: 0xfff1d8, sunI: 4.4, hemi: [0xd2e0f2, 0x7c8078, 2.0], fog: 0xaec6de, fogD: .0006, top: 0x1d56a8, mid: 0x86b3de, glow: 0xfff3da, cloud: .5, haze: .42, rays: .55, tint: [1.03, 1, .97], env: .85, exposure: .78 },
   mesa: { elev: .5, photo: ['rustig_koppie', .2, [1.22, 1, .76]], sun: 0xffefd6, sunI: 4.7, hemi: [0xbcd2ee, 0x9a6040, 1.7], fog: 0xd8bfa6, fogD: .0004, top: 0x1f5cab, mid: 0x8db6da, glow: 0xffe4be, cloud: .3, env: 1, exposure: .92, haze: .5, rays: .5 },
