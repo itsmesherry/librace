@@ -76,7 +76,7 @@ export function buildCircuit(st) {
   const race = new Float32Array(N), nx = i => Math.cos(H[i]), nz = i => Math.sin(H[i]), at2 = i => { i = w(i); return [X[i] + nx(i) * race[i], Z[i] + nz(i) * race[i]]; }; // the quickest way round: the offset that bends least, found coarse to fine
   for (const g of [24, 12, 6, 3, 1]) for (let t = 0; t < 60; t++) for (let i = 0; i < N; i++) { const [a, b, c, d] = [i - 2 * g, i - g, i + g, i + 2 * g].map(at2), q = [0, 1].map(j => (4 * (b[j] + c[j]) - a[j] - d[j]) / 6); race[i] = clamp(race[i] + .7 * ((q[0] - X[i]) * nx(i) + (q[1] - Z[i]) * nz(i) - race[i]), -6.2, 6.2); }
 
-  return { n, h, k, x, y, z, bank, length: (n - 1) * STEP, finish: line + laps * N * STEP, lap: N * STEP, laps, line, wall: st.wall || WALL, corners, tar, race };
+  return { n, h, k, x, y, z, bank, length: (n - 1) * STEP, finish: line + laps * N * STEP, lap: N * STEP, laps, line, wall: st.wall || WALL, follow: .15, corners, tar, race };
 }
 export function at(arr, s) { const f = clamp(s / STEP, 0, arr.length - 1.001), i = f | 0; return lerp(arr[i], arr[i + 1], f - i); }
 // Catmull-Rom height: linear rows would make the car hop at every seam.
@@ -109,7 +109,7 @@ export function newCar(spec, s, d) {
 export function crash(c, power, why) { if (c.crash > 0 || c.safe > 0) return; c.why = why; c.crash = 2.6; c.spin = (c.d > 0 ? 1 : -1) * (5 + power * .1); c.vy = 4 + power * .06; c.air = true; c.ev.push(['crash', power]); }
 export function stepCar(c, inp, p, dt) {
   if (!(dt > 0)) return; // duplicate frame timestamps happen; acceleration divides by dt
-  const sp = c.spec, k = at(p.k, c.s), g = sp.gears, off = Math.abs(c.d) > ROAD - .4;
+  const sp = c.spec, k = at(p.k, c.s), g = sp.gears, off = Math.abs(c.d) > ROAD - .4, trap = p.wall > WALL ? smooth(ROAD + 1, ROAD + 4, Math.abs(c.d)) : 0; // a circuit's run-off: gravel that drags and slides
   const v0 = c.v;
   let thr = clamp(inp.thr, 0, 1), brk = clamp(inp.brk, 0, 1); const hb = !!inp.hand;
   const wrecked = c.crash > 0;
@@ -134,14 +134,14 @@ export function stepCar(c, inp, p, dt) {
     if (!c.shift) a += Math.min(thr * sp.accel * tq * g[0] / g[c.gear - 1] * (c.boost || 1), (sp.bite || 13.5) * (sp.wet ?? 1)); // what the tyres can put down
     if (reverse) a -= c.v > -8 ? 5 * brk : 0; else a -= Math.sign(c.v) * brk * sp.brake * (sp.aero ? 1 + av * av * sp.aero * .6 : 1); // wings press the tyres down: the faster, the harder it stops
     if (hb) a -= Math.sign(c.v) * 4;
-    a -= Math.sign(c.v) * (.25 + (thr ? 0 : .9 * c.rpm) + (off ? .5 + av * .03 : 0));
+    a -= Math.sign(c.v) * (.25 + (thr ? 0 : .9 * c.rpm) + (off ? .5 + av * (.03 + .13 * trap) : 0));
     a -= 9.81 * (height(p, c.s + 1, c.d) - height(p, c.s - 1, c.d)) / 2 * .6;
   }
   a -= cd * c.v * av;
   const nv = c.v + a * dt;
   c.v = !thr && !reverse && Math.sign(nv) !== Math.sign(c.v) ? 0 : nv;
   if (!wrecked) {
-    const v = Math.abs(c.v), fwd = c.v < 0 ? -1 : 1, G = sp.grip * (1 + v * v * (sp.aero || AERO)) * (off ? .92 : 1), beta = c.psi - c.phi;
+    const v = Math.abs(c.v), fwd = c.v < 0 ? -1 : 1, G = sp.grip * (1 + v * v * (sp.aero || AERO)) * (off ? .92 - .3 * trap : 1), beta = c.psi - c.phi;
     const vx = Math.max(v * Math.cos(beta), 1), vy = -v * Math.sin(beta), front = Math.atan((vy + FA * c.yaw) / vx), rear = Math.atan((vy - RA * c.yaw) / vx);
     const slide = clamp(Math.abs(beta) * 2, 0, 1), counter = c.steer * beta < 0 ? 1 + slide : 1; // wider range when catching a slide
     const lock = clamp(front + c.steer * PEAK * counter + c.steer * clamp(1 - v / 14, 0, 1) * .5, -.62, .62);
@@ -172,12 +172,12 @@ export function stepCar(c, inp, p, dt) {
   c.phi -= k * ds; c.psi -= k * ds;
   c.phi = clamp(c.phi, -1.35, 1.35); c.psi = clamp(c.psi, -1.6, 1.6);
   const lim = (p.wall || WALL) - .95; c.scrape = false;
-  { const sd = Math.sign(c.d), away = -c.steer * sd; if (!wrecked && away > 0 && c.v > 5 && Math.abs(c.d) > lim - .15 && c.phi * sd > -away * .1) { c.phi = -sd * away * .1; if (c.psi * sd > c.phi * sd) c.psi = c.phi; } } // the rail pushes back even when a crest has the tyres off the ground
+  { const sd = Math.sign(c.d), away = -c.steer * sd; if (!wrecked && away > 0 && c.v > 5 && Math.abs(c.d) > lim - .15 && c.phi * sd > -away * .1 && !(p.wall > WALL && c.phi * sd > .1)) { if (p.wall > WALL) c.v *= 1 - TUNE.rail * (c.phi * sd + away * .1); /* turned by the wall, slowed by the wall */ c.phi = -sd * away * .1; if (c.psi * sd > c.phi * sd) c.psi = c.phi; } } // the rail pushes back even when a crest has the tyres off the ground
   if (Math.abs(c.d) > lim) {
     const sd = Math.sign(c.d), hit = c.v * Math.sin(c.phi) * sd; c.d = sd * lim;
     if (hit > 0) {
       c.scrape = true; c.drift = 0; if (hit > 2.5) c.ev.push(['wall', hit]);
-      if (hit > 45) crash(c, hit, 'Hit the rail head-on'); // short of that a rail costs speed and paint, never the race: missing one bend tops out near 26
+      if (hit > (p.wall > WALL ? 26 : 45)) crash(c, hit, 'Hit the rail head-on'); // short of that a rail costs speed and paint, never the race: missing one bend tops out near 26. A circuit is less forgiving: missing the hairpin altogether is a wreck
       // Glance off: point along the rail, keep any rotation already heading away from it, and let steering away peel the nose off at once.
       const away = Math.max(0, -c.steer * sd); c.phi = -sd * Math.max(Math.min(.12, Math.abs(c.phi) * .25), away * .08);
       if (c.psi * sd > c.phi * sd) c.psi = c.phi; if (c.yaw * sd > 0) c.yaw = 0;
@@ -196,14 +196,15 @@ export function stepCar(c, inp, p, dt) {
   c.gy = gy; c.thr = thr; c.brk = reverse ? 0 : brk; c.hand = hb; c.along = (c.v - v0) / dt; c.off = off;
 }
 // Keyboard filter: keys ramp in more gently at speed, but always release and reverse quickly.
-export const TUNE = { slow: 6.5, fast: 4.5, back: 11, centre: 1.4, follow: .35, damp: 36, load: .02 };
+export const TUNE = { slow: 6.5, fast: 4.5, back: 11, centre: 1.4, follow: .35, damp: 36, load: .02, nudge: .4, rail: .45 };
+export const followOf = p => p.follow ?? TUNE.follow; // how much of a bend the steering help takes: less on a circuit, or nobody would brake there
 export function steerTo(c, x, dt) { const rate = Math.abs(x) < Math.abs(c.steer) || x * c.steer < 0 ? TUNE.back : lerp(TUNE.slow, TUNE.fast, smooth(20, 70, Math.abs(c.v))); c.steer += clamp(x - c.steer, -rate * dt, rate * dt); }
 
 // One driver for the rivals, the finish-line autopilot and the tests. A rival passes on: { k: curvature of its own line here, phi: heading of that line, pow: throttle cap };
 // vmax is then its speed for this very metre, and it gets the same steering help as the player.
 export function autopilot(c, p, dt, targetD, vmax = 200, skill = 1, on) {
   const v = Math.max(c.v, 3), look = c.s + v * .22, grip = c.spec.grip;
-  const kk = on ? on.k - at(p.k, look) * (on.help ? TUNE.follow : 0) : at(p.k, look), ag = grip * (1 + v * v * (c.spec.aero || AERO));
+  const kk = on ? on.k - at(p.k, look) * (on.help ? followOf(p) : 0) : at(p.k, look), ag = grip * (1 + v * v * (c.spec.aero || AERO));
   const aim = clamp((targetD - c.d) * clamp(2.2 / v, .02, .12), -.2, .2) + (on ? on.phi : 0), rate = kk * v + (aim - c.phi) * 2.4;
   c.steer = clamp(untyre(rate * v / ag) + (rate - c.yaw) * 1.1, -1, 1);
   if (on && v < 9) c.steer = lerp(clamp((clamp((targetD - c.d) * .3, -.7, .7) - c.phi) * 3 * (c.v < 0 ? -1 : 1), -1, 1), c.steer, smooth(4, 9, v)); // walking pace: turn the wheel and go round
@@ -222,8 +223,8 @@ export function assist(c, inp, p, dt, autoBrake) {
   if (autoBrake) brakeHelp(c, inp, p);
   if (c.v < 12 || c.crash > 0 || inp.hand) return inp;
   const e = c.air ? 0 : clamp(TUNE.centre * dt, 0, 1); if (Math.abs(c.steer) < .15) { c.phi -= c.phi * e; c.psi -= c.psi * e; }
-  const edge = Math.abs(c.d) - 6, out = c.phi * Math.sign(c.d); if (edge > 0 && out > 0 && !c.air) { const f = Math.sign(c.d) * Math.min(out, edge * 1.1 * dt); c.phi -= f; c.psi -= f; }
-  if (!c.air) { inp.help = true; const f = TUNE.follow * at(p.k, c.s) * c.v * dt; c.phi += f; c.psi += f; }
+  const edge = Math.abs(c.d) - 6, out = c.phi * Math.sign(c.d); if (edge > 0 && out > 0 && !c.air) { const f = Math.sign(c.d) * Math.min(out, Math.min(edge * 1.1, p.wall > WALL ? TUNE.nudge * c.spec.grip / c.v : 99) * dt) /* on a circuit's wide run-off this has to be limited, or it takes hairpins flat out */; c.phi -= f; c.psi -= f; }
+  if (!c.air) { inp.help = true; const f = followOf(p) * at(p.k, c.s) * c.v * dt; c.phi += f; c.psi += f; }
   return inp;
 }
 // Racing line: wide on the way in, across the apex, wide on the way out.

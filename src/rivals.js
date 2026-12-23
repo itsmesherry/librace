@@ -1,6 +1,6 @@
 // The other drivers: who they are, what they drive and how they race. Pure logic, no DOM or three.js, so tests can run whole races.
 // They play by the player's rules: a car from the same garage, the same steering help, one nitro tank filled the same ways, the same tow. Level only sets how close to the car's limit they get.
-import { CARS, LANE, STEP, AERO, TUNE, clamp, lerp, smooth, ease, rng, at, newCar, autopilot, vs } from './sim.js';
+import { CARS, LANE, STEP, AERO, followOf, clamp, lerp, smooth, ease, rng, at, newCar, autopilot, vs } from './sim.js';
 import * as K from './career.js';
 const START = 60, EDGE = 6.6, COLORS = [0x1450b8, 0xf2b705, 0x0c7a4a, 0xe4e6e8, 0x18a0a8, 0x8a1fb0, 0xd8601a, 0x5c646e, 0x7a1220, 0x9ab81e];
 // def: how readily they cover a pass, risk: how often they get a bend wrong, nos: tank level at which they press it, apex: metres later (+) or earlier (-) they turn in, stop: how hard they brake, tail: how much they like sitting in a tow, off: seconds to react to the lights, late: pace held back for the last third
@@ -23,7 +23,7 @@ export function raceLine(p) {
 }
 // One driver's version of it, with the speed he dares at every row: corner by corner from grip, then back from each corner as far as his brakes need.
 function study(p, r, sk) {
-  const base = raceLine(p), n = p.n, g = () => new Float64Array(n), d = g(), phi = g(), k = g(), v = g(), side = g(), G = r.spec.grip * (.68 + .28 * sk), aero = r.spec.aero || AERO, stop = r.spec.brake * r.stop * (.55 + .37 * sk), cut = clamp(.55 + .45 * sk, .5, 1), free = r.help ? TUNE.follow : 0;
+  const base = raceLine(p), n = p.n, g = () => new Float64Array(n), d = g(), phi = g(), k = g(), v = g(), side = g(), G = r.spec.grip * (.68 + .28 * sk), aero = r.spec.aero || AERO, stop = r.spec.brake * r.stop * (.55 + .37 * sk), cut = clamp(.55 + .45 * sk, .5, 1), free = r.help ? followOf(p) : 0;
   for (let i = 0; i < n; i++) d[i] = at(base, i * STEP - r.apex) * cut;
   for (let i = 1; i < n - 1; i++) phi[i] = (d[i + 1] - d[i - 1]) / (2 * STEP); for (let i = 2; i < n - 2; i++) k[i] = p.k[i] + (phi[i + 1] - phi[i - 1]) / (2 * STEP);
   const top = c => { const q = Math.abs(c) - G * aero; return q > 1e-5 ? Math.min(200, Math.sqrt(G / q)) : 200; };
@@ -44,7 +44,7 @@ export function field(rule, ctx) {
     r.sk = skillOf(rule) - (rule.n > 1 ? form[i] / (rule.n - 1) * .16 : 0) + lack * .12; r.off += rand() * .25 + (1 - clamp(r.sk, 0, 1)) * .4; r.launch = rand() < .25 + r.sk * .5 ? 1.3 : 0; r.duel = rule.n === 1; r.two = rule.traffic === 1; r.ease = rule.type === 'hunt' ? 0 : 1; r.sk = clamp(r.sk, -.4, 1.15); r.wits = clamp(r.sk - .2, -.6, 1); /* how well they read traffic: behind how well they drive */ r.ln = study(ctx.path, r, r.sk); return r;
   });
 }
-const skillOf = rule => ({ hunt: -.3, duel: .2, cup: -.06 }[rule.type] ?? 0) + rule.level * .25 - (rule.formula ? .27 : .15); // no traffic to hide behind on a circuit
+const skillOf = rule => ({ hunt: -.3, duel: .2, cup: -.06 }[rule.type] ?? 0) + (rule.formula ? rule.level * .5 + .33 : rule.level * .25 - .15); // no traffic to hide behind on a circuit
 
 const LANES = [null, -EDGE, -5.3, -3.6, -1.8, 0, 1.8, 3.6, 5.3, EDGE], wide = (a, b) => (a.W + b.W) / 2 + .25;
 const hold = (gap, lead, brake) => Math.max(0, gap < 3 ? lead - 1 : lead + Math.sqrt(2 * brake * (gap - 3))); // the most speed that can still be matched to the car in front
