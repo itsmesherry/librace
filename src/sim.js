@@ -84,11 +84,18 @@ export function height(p, s, d) {
   const f = clamp(s / STEP, 1, p.n - 3), i = f | 0, t = f - i, y = p.y, a = y[i - 1], b = y[i], c = y[i + 1], e = y[i + 2];
   return b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - e + t * (3 * (b - c) + e - a))) - d * at(p.bank, s);
 }
+// The road surface exactly as world.js and circuit.js draw it: flat triangles between rows, split along the same diagonal.
+const COLS = [-ROAD, -4, 0, 4, ROAD];
+export function drawn(p, s, d) {
+  if (Math.abs(d) >= ROAD) return VERGE(p, s, d) + at(p.y, s) - height(p, s, 0);
+  const f = clamp(s / STEP, 0, p.n - 1.001), i = f | 0, v = f - i, j = d < -4 ? 0 : d < 0 ? 1 : d < 4 ? 2 : 3, a = COLS[j], b = COLS[j + 1], u = (d - a) / (b - a), z = (r, x) => p.y[r] - x * p.bank[r], A = z(i, b), B = z(i + 1, a);
+  return u + v <= 1 ? z(i, a) * (1 - u - v) + A * u + B * v : z(i + 1, b) * (u + v - 1) + A * (1 - v) + B * (1 - u);
+}
 // How a car stands on the road as drawn: a plane under its four wheels, whichever way it points. zF, zR: axles behind the centre (front is negative), tw: half track.
 const VERGE = (p, s, d) => height(p, s, d) - clamp((Math.abs(d) - ROAD) / 2, 0, 1) * .12;
 export function stand(p, s, d, yaw, zF, zR, tw, o) {
-  const c = Math.cos(yaw), n = Math.sin(yaw), q = 1 / (1 - d * at(p.k, s)), g = o.g; let i = 0;
-  for (const z of [zF, zR]) for (const x of [-tw, tw]) g[i++] = VERGE(p, s - (z * c + x * n) * q, d - z * n + x * c);
+  const c = Math.cos(yaw), n = Math.sin(yaw), q = 1 / (1 - d * at(p.k, s)), g = o.g, w = o.w; let i = 0;
+  for (const z of [zF, zR]) for (const x of [-tw, tw]) { const a = s - (z * c + x * n) * q, e = d - z * n + x * c; g[i] = VERGE(p, a, e); if (w) w[i] = drawn(p, a, e); i++; } // g: the smooth road the body rides on, w: the surface the tyres are seen to touch
   const f = (g[0] + g[1]) / 2, b = (g[2] + g[3]) / 2; o.y = f + (b - f) * -zF / (zR - zF); o.pitch = Math.atan((f - b) / (zR - zF)); o.roll = Math.atan((g[1] + g[3] - g[0] - g[2]) / (4 * tw)); return o;
 }
 export function sample(p, s, d, o = {}) {

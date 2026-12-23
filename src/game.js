@@ -53,7 +53,7 @@ const pts = new THREE.Points(pg, new THREE.ShaderMaterial({ transparent: true, d
 function puff(x, y, z, v, life, size, grow, col, a, g = 0) { const i = pi = (pi + 1) % PN; pp.set([x, y, z], i * 3); pc.set([...col, 0], i * 4); ps[i] = size; pk[i * 2] = Math.random(); pk[i * 2 + 1] = g ? -1 : 0; pv[i] = { l: life, L: life, v, grow, a, g }; } // g > 0 falls: a spark
 function particles(dt) { for (let i = 0; i < PN; i++) { const q = pv[i]; if (q.l <= 0) { pc[i * 4 + 3] = 0; continue; } q.l -= dt; q.v[1] -= q.g * dt; const u = Math.min(1, 1 - q.l / q.L); /* past 1 the fade below is NaN, and one NaN pixel spreads through bloom and reflections */ if (!q.g) { const d = Math.exp(-dt * 1.7); q.v[0] = q.v[0] * d + .5 * dt; q.v[2] *= d; pk[i * 2 + 1] = u; } for (let k = 0; k < 3; k++) pp[i * 3 + k] += q.v[k] * dt; ps[i] += q.grow * dt * (q.g ? 1 : 1.5 - u); pc[i * 4 + 3] = Math.max(0, q.a * (q.g ? 1 - u : Math.min(1, u * 9) * (1 - u) ** 1.2)); } for (const k in pg.attributes) pg.attributes[k].needsUpdate = true; }
 const SN = 700, sp = new Float32Array(SN * 12), sg = new THREE.BufferGeometry(); let si = 0; { const ix = []; for (let i = 0; i < SN; i++) ix.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2); sg.setIndex(ix); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3)); }
-const skids = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ color: 0x050505, transparent: true, opacity: .34, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); skids.frustumCulled = false; scene.add(skids);
+const skids = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ color: 0x050505, blending: THREE.CustomBlending /* with the road, before the cars: a mark never lies on a tyre */, opacity: .34, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); skids.frustumCulled = false; skids.renderOrder = 1; scene.add(skids);
 function skid(e, side, x, y, z, h) { const w = .09, a = [x - Math.cos(h) * w, y, z - Math.sin(h) * w, x + Math.cos(h) * w, y, z + Math.sin(h) * w], k = 'sk' + side; if (e[k]) { sp.set([...e[k], ...a], si * 12); si = (si + 1) % SN; sg.attributes.position.needsUpdate = true; } e[k] = a; }
 
 // Speed gates: a lit arch over the road, five of them in one draw.
@@ -231,11 +231,11 @@ function place(e, dt) {
   if (t || e.y === null) e.y = height(path, e.s, e.d); const lift = t ? 0 : Math.max(0, e.y - height(path, e.s, e.d)); if (t) e.gy = e.y;
   // A knock can turn the car's heading in one step; the body takes a moment to follow.
   const aim = t ? (e.dir < 0 ? Math.PI : 0) + e.yaw : e.psi, turn = e.was === undefined ? 0 : aim - e.was, most = 3.5 * dt; e.was = aim; e.lagY = dt > 0 && Math.abs(turn) < 2 ? ((e.lagY || 0) - (turn - clamp(turn, -most, most))) * Math.exp(-9 * dt) : 0;
-  const yaw = aim + e.lagY, S = v.shell, zF = S.axles[0], zR = S.axles[1], tw = S.tw[0], P = e.pose ||= { g: [0, 0, 0, 0], tip: 1 };
+  const yaw = aim + e.lagY, S = v.shell, zF = S.axles[0], zR = S.axles[1], tw = S.tw[0], P = e.pose ||= { g: [0, 0, 0, 0], w: [0, 0, 0, 0], tip: 1 };
   const over = Math.max(0, Math.abs(e.d) + Math.abs(Math.cos(yaw)) * v.W / 2 + Math.abs(Math.sin(yaw)) * v.L / 2 - (path.wall || WALL) + .05), d = e.d - Math.sign(e.d) * over; // a car turned sideways is longer than it is wide: its corners stop at the rail too
   sample(path, e.s, d, Q); stand(path, e.s, d, yaw, zF, zR, tw, P); P.tip += ((lift > .06 ? .4 : 1) - P.tip) * Math.min(1, dt * 7);
   v.g.position.set(Q.x, P.y + lift, Q.z); v.g.rotation.set(P.pitch * P.tip, -(Q.h + yaw), P.roll); v.blob.visible = lift < .7 && !e.ghost; v.blob.position.y = .012 - lift;
-  for (const [i, w] of v.wheels.entries()) { const z = i < 2 ? zF : zR, x = i % 2 ? tw : -tw; w.hub.position.y = .345 + clamp(P.g[i] - (P.y + lift - z * Math.tan(P.pitch * P.tip) + x * Math.tan(P.roll)), -.06, .08); } // each wheel follows its own bit of road
+  for (const [i, w] of v.wheels.entries()) { const z = i < 2 ? zF : zR, x = i % 2 ? tw : -tw; w.hub.position.y = .341 /* 4 mm of squash: a tyre stands on a patch, not on a line */ + clamp(P.w[i] - (P.y + lift - z * Math.tan(P.pitch * P.tip) + x * Math.tan(P.roll)), -.06, .08); } // each wheel follows its own bit of road
   const b = v.body; if (dt > 0) { // the body rides on springs: leans, dives, squats, floats over crests and settles after a landing
     const q = e.sus ||= new Float32Array(7), av = Math.abs(e.v), up = t ? 0 : (e.vy - q[6]) / dt; q[6] = e.vy || 0;
     const soft = e.spec?.shift || 1, rough = e.air ? 0 : (noise(e.s * (e.off ? .9 : .22), 3) - .5) * Math.min(1, av / 30) * (e.off ? .05 : .012);
@@ -245,7 +245,8 @@ function place(e, dt) {
   } else if (e.sus) { e.sus.fill(0); b.rotation.set(0, 0, 0); b.position.y = 0; }
   if (t && e.v > 1 && mode !== 'menu' && (e.sig > 0 || Math.abs(e.lane - e.d) > .3 && e.wreck <= 0)) { const n = clock * 1.5 | 0; if (e.blink !== n && Math.abs(e.s - me.s) < 220) { e.blink = n; const h = Q.h + yaw, sd = Math.sign((e.sig > 0 ? e.to : e.lane) - e.d) * e.dir * (e.W / 2 - .16), fx = Math.sin(h), fz = -Math.cos(h), l = e.L / 2 + .06; puff(Q.x - fx * l - fz * sd, e.y + .82, Q.z - fz * l + fx * sd, [fx * e.v, Q.slope * e.v * e.dir, fz * e.v], .42, .34, 0, [6, 2.1, .1], 1, .01); } } // amber indicator
   if (e.crash > 0) { e.roll = (e.roll || 0) + e.spin * dt * (e.air ? 1 : .35); if (e.crash < .6) e.roll *= 1 - dt * 6; v.g.rotation.z += e.roll; v.g.rotation.y += e.roll * .35; const sn = Math.abs(Math.sin(e.roll)), cs = Math.cos(e.roll); v.g.position.y += Math.max(0, ...ROLL.map(([x, y]) => x * sn - y * cs)); } else e.roll = 0;
-  const fast = Math.abs(e.v) > 13; for (const w of v.wheels) { w.spokes.visible = !fast; w.blur.visible = fast; w.spin.rotation.x -= e.v * dt / .345; if (w.front) w.hub.rotation.y = t ? 0 : -e.delta; }
+  e.sw = (e.sw || 0) + (dt > 0 ? clamp(-(e.delta || 0) - (e.sw || 0), -6 * dt, 6 * dt) : 0); // the wheels you see turn no faster than hands can turn them
+  const fast = Math.abs(e.v) > 13; for (const w of v.wheels) { w.spokes.visible = !fast; w.blur.visible = fast; w.spin.rotation.x -= e.v * dt / .345; if (w.front) w.hub.rotation.y = t ? 0 : e.sw; }
   v.mats.tail.emissiveIntensity = (t ? e.brk : e.brk > .05) ? 4.5 : world.T.night ? 1.5 : .8;
   { const q = e === me ? burn : Math.min(1, e.burn || 0); v.flame.visible = q > .05; if (q) v.flame.scale.set(1, 1, q * (.7 + Math.random() * .7)); }
   if (!t && dt && mode !== 'menu') { // smoke, dust, skids

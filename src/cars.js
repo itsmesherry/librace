@@ -15,13 +15,19 @@ function geo(list) { return mergeGeometries(list.map(g => { const h = g.index ? 
 function box(w, h, d, x, y, z, rx = 0) { return new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z); }
 const both = f => [f(-1), f(1)];
 
-// Contact shadow: dark beneath the sills, black where each tyre meets the road. Drawn once per car shape, in metres.
-const BLOB = [1.75, 1.3]; // plane size over the car's width and length
-function contact(S) {
-  const w = 96, h = 192, X = S.W * BLOB[0], Z = S.L * BLOB[1], a = new Uint8Array(w * h * 4), edge = (x, z, hx, hz, r) => { const qx = Math.abs(x) - hx + r, qz = Math.abs(z) - hz + r; return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r; }, fade = (d, out, inn) => { const q = clamp((out - d) / (out + inn), 0, 1); return q * q * (3 - 2 * q); };
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = ((i + .5) / w - .5) * X, z = (.5 - (j + .5) / h) * Z; let l = 1 - .86 * fade(edge(x, z, S.W / 2 - .04, S.L / 2 - .08, .3), .42, .22); S.axles.forEach((q, k) => { l *= 1 - .93 * fade(edge(Math.abs(x) - S.tw[k], z - q, .12, .15, .05), .13, .04); }); a[(j * w + i) * 4 + 3] = 255 * (1 - l); }
-  const t = new THREE.DataTexture(a, w, h); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
-  return new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+// The road under a car: what is left of the sky there, wheels and all, baked by blender/contact.py. It multiplies the road and is
+// drawn after the road but before any car, so it can never lie on top of a tyre.
+const BLOB = [1.75, 1.3], UNDER = { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, depthWrite: false, toneMapped: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor }; // plane size over the car's width and length
+const contact = f => new THREE.TextureLoader().loadAsync(new URL(`../models/${files.includes(f) ? '' : 'private/'}ao_${f}.png`, import.meta.url).href).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return new THREE.MeshBasicMaterial({ map: t, ...UNDER }); });
+// A wheel at speed: its own spokes swept round. Each ring is as solid, as deep and as bright as the spokes are at that radius.
+function sweep(g) {
+  const N = 22, r0 = .03, r1 = .285, P = g.attributes.position, C = g.attributes.color, ix = g.index, area = Array(N).fill(0), xs = Array(N).fill(0), lum = Array(N).fill(0), pos = [], col = [], out = [];
+  for (let i = 0; i < ix.count; i += 3) { const [a, b, c] = [0, 1, 2].map(q => ix.getX(i + q)), y = (P.getY(a) + P.getY(b) + P.getY(c)) / 3, z = (P.getZ(a) + P.getZ(b) + P.getZ(c)) / 3, A = ((P.getY(b) - P.getY(a)) * (P.getZ(c) - P.getZ(a)) - (P.getZ(b) - P.getZ(a)) * (P.getY(c) - P.getY(a))) / 2, k = (Math.hypot(y, z) - r0) / (r1 - r0) * N | 0; if (A > 0 && k >= 0 && k < N) { area[k] += A; xs[k] += A * (P.getX(a) + P.getX(b) + P.getX(c)) / 3; lum[k] += A * C.getX(a); } }
+  for (const q of [area, xs, lum]) for (let n = 0; n < 6; n++) { const o = [...q]; for (let k = 0; k < N; k++) q[k] = (o[Math.max(0, k - 1)] + 2 * o[k] + o[Math.min(N - 1, k + 1)]) / 4; } // no hard rings
+  let x = 0, l = .3; const rows = area.map((A, k) => { const r = r0 + (k + .5) * (r1 - r0) / N; if (A > 1e-6) { x = xs[k] / A; l = lum[k] / A; } return [r, x, l, clamp(A / (Math.PI * 2 * r * (r1 - r0) / N), 0, .96)]; });
+  for (const [r, x, l, o] of rows) for (let a = 0; a <= 48; a++) { const t = a / 48 * Math.PI * 2; pos.push(x, r * Math.cos(t), r * Math.sin(t)); col.push(l, l, l, o); }
+  for (let k = 0; k < N - 1; k++) for (let a = 0; a < 48; a++) { const e = k * 49 + a; out.push(e, e + 1, e + 49, e + 1, e + 50, e + 49); }
+  const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); G.setIndex(out); G.computeVertexNormals(); return G;
 }
 
 // Bodies come from blender/cars.py. Paint, glass and lights keep their own material; the rest is one mesh whose vertices carry
@@ -95,7 +101,7 @@ function split(node, wheel) { // -> { paint, glass, ..., trim }
   const out = Object.fromEntries(Object.entries(by).map(([k, l]) => [k, mergeVertices(mergeGeometries(l))])); Object.defineProperty(out, 'plate', { value: plate }); return out;
 }
 // Above about 30 mph the spokes smear into a see-through disc, as they do on film.
-const blurG = new THREE.RingGeometry(.045, .27, 40, 1).rotateY(Math.PI / 2), blurMat = std(0x85888d, .35, .8, { transparent: true, opacity: .5, depthWrite: false });
+const blurMat = std(0x8a8a8a, .5, .85, { envMapIntensity: .7, transparent: true, vertexColors: true, depthWrite: false, side: THREE.DoubleSide });
 // Cars that stay on this Mac: models/private is never committed, and the game is complete without it.
 const MINE = await fetch(new URL('../models/private/cars.json', import.meta.url)).then(r => r.json()).catch(() => []); CARS.push(...MINE);
 const plateMat = Object.fromEntries([...MINE.map(c => [c.id, c.plate]), ['halcyon', 'HLC 010'], ['solenne', 'SOL 8GT'], ['ibex', 'IBX 006'], ['corvid', 'CRV 04R'], ['aurelian', 'ARL 001']].map(([k, txt]) => { const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#e8e6dc'; x.fillRect(0, 0, 512, 128); x.fillStyle = '#c8501e'; x.fillRect(0, 0, 44, 128); x.fillStyle = '#16181c'; x.font = '800 104px "DIN Condensed", "Avenir Next Condensed", Helvetica'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, 278, 70, 430); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return [k, std(0xffffff, .5, 0, { map: t })]; }));
@@ -104,7 +110,7 @@ const loader = new GLTFLoader(), SPORT = ['halcyon', 'solenne', 'ibex', 'corvid'
 const BIG = { bus_lo: [[-2.75, 2.75], [1.142, 1.142]], truck_lo: [[-3.32, 3.2], [1.11, 1]] }; // their wheels are modelled into the body (blender/cars.py), so the files carry no axles
 await Promise.all([...files, ...MINE.map(c => c.id)].map(async f => {
   const { scene } = await loader.loadAsync(new URL(`../models/${files.includes(f) ? f : 'private/' + f}.glb`, import.meta.url).href), n = k => scene.getObjectByName(k), body = n('body'), u = body.userData, parts = split(body); parts.paint.computeBoundingBox(); const b = parts.paint.boundingBox;
-  SH[f] = { parts, wheel: n('wheelF') && [split(n('wheelF'), true), split(n('wheelR'), true)], axles: BIG[f]?.[0] || u.axles, tw: BIG[f]?.[1] || u.tw, eye: u.eye, W: u.W, tipY: u.tipz, L: b.max.z - b.min.z, tail: b.max.z }; if (!(SH[f].axles?.length === 2 && SH[f].tw?.length === 2)) throw Error(f + ' has no wheel positions: it would be solid but never drawn');
+  SH[f] = { blobM: files.includes(f) && SPORT.includes(f.replace('_lo', '')) && f.endsWith('_lo') ? null : await contact(f), parts, wheel: n('wheelF') && [split(n('wheelF'), true), split(n('wheelR'), true)], axles: BIG[f]?.[0] || u.axles, tw: BIG[f]?.[1] || u.tw, eye: u.eye, W: u.W, tipY: u.tipz, L: b.max.z - b.min.z, tail: b.max.z }; if (!(SH[f].axles?.length === 2 && SH[f].tw?.length === 2)) throw Error(f + ' has no wheel positions: it would be solid but never drawn');
 }));
 const CAB = await loader.loadAsync(new URL('../models/cockpit.glb', import.meta.url).href).then(({ scene }) => { const all = n => { return split(scene.getObjectByName(n)).trim; }; return { trim: all('body'), wheel: all('wheelF') }; });
 const bakeWheels = (S, W, sc = 1) => S.axles.flatMap((z, i) => [-1, 1].map(s => mergeGeometries([W[i].trim, W[i].spokes]).clone().scale(sc, sc, sc).rotateY(s < 0 ? Math.PI : 0).translate(s * S.tw[i], RAD * sc, z)));
@@ -135,10 +141,10 @@ export function makeCar(type, color, traffic, finish = 'gloss') {
   const mats = { ...M, drl: M.lamp, lens: live ? lensLive : lensMat, tlens: tlensMat, trim: T, ...(live && { glass: glassLive }), paint, tail };
   T.shadowSide = paint.shadowSide = mats.glass.shadowSide = THREE.DoubleSide; /* the shell is open underneath: one-sided, the sun shone through it */
   for (const k in S.parts) { const m = new THREE.Mesh(S.parts[k], mats[k]); m.castShadow = k === 'paint' || k === 'trim' || k === 'glass'; m.receiveShadow = k === 'paint' || k === 'trim'; body.add(m); }
-  if (rolling) S.axles.forEach((z, i) => { for (const s of [-1, 1]) { const hub = new THREE.Group(), spin = new THREE.Group(), flip = o => { o.rotation.y = s < 0 ? Math.PI : 0; return o; }; hub.position.set(s * S.tw[i], RAD, z); const me = flip(new THREE.Mesh(S.wheel[i].trim, T)); me.castShadow = true; spin.add(me); const spokes = flip(new THREE.Mesh(S.wheel[i].spokes, T)), blur = flip(new THREE.Mesh(blurG, blurMat)); blur.visible = false; blur.position.x = s * .085; spin.add(spokes, blur); hub.add(spin); if (!traffic) hub.add(flip(new THREE.Mesh(S.wheel[i].caliper, T))); g.add(hub); wheels.push({ hub, spin, spokes, blur, front: !i }); } });
+  if (rolling) S.axles.forEach((z, i) => { for (const s of [-1, 1]) { const hub = new THREE.Group(), spin = new THREE.Group(), flip = o => { o.rotation.y = s < 0 ? Math.PI : 0; return o; }; hub.position.set(s * S.tw[i], RAD, z); const me = flip(new THREE.Mesh(S.wheel[i].trim, T)); me.castShadow = true; spin.add(me); const spokes = flip(new THREE.Mesh(S.wheel[i].spokes, T)), blur = flip(new THREE.Mesh(S.wheel[i].swept ||= sweep(S.wheel[i].spokes), blurMat)); blur.visible = false; spin.add(spokes, blur); hub.add(spin); if (!traffic) hub.add(flip(new THREE.Mesh(S.wheel[i].caliper, T))); g.add(hub); wheels.push({ hub, spin, spokes, blur, front: !i }); } });
   if (rolling) { const b = S.parts.plate, p = new THREE.Mesh(S.plateG ||= new THREE.PlaneGeometry(b.max.x - b.min.x - .012, b.max.y - b.min.y - .012).translate(0, (b.min.y + b.max.y) / 2, b.max.z + .003), plateMat[type]); body.add(p); }
   const flame = new THREE.Mesh(S.flame ||= geo((TIPS[type] || [0]).map(x => new THREE.ConeGeometry(.05, .8, 8, 1, true).rotateX(Math.PI / 2).translate(x, 0, .4))), flameM); flame.position.set(0, S.tipY, S.L / 2 + .06); flame.visible = false; g.add(flame);
-  const blob = new THREE.Mesh(new THREE.PlaneGeometry(S.W * BLOB[0], S.L * BLOB[1]).rotateX(-Math.PI / 2), S.blobM ||= contact(S)); blob.position.y = .03; g.add(blob);
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(S.W * BLOB[0], S.L * BLOB[1]).rotateX(-Math.PI / 2), (S.blobM || SH[type].blobM)); blob.position.y = .012; g.add(blob); g.traverse(o => { if (o.isMesh && !o.material.transparent) o.renderOrder = o === blob ? 1 : 2; });
   return { g, body, flame, wheels, blob, mats, paint, shell: S, L: S.L, W: S.W, damage(x) { if (live) live.wear.value.x = clamp(x, 0, 1); }, dirt(x, soil) { if (live) { live.wear.value.y = clamp(x, 0, 1); if (soil) live.soil.value.setHex(soil); } }, // both 0 = showroom
      dispose() { paint.dispose(); tail.dispose(); blob.geometry.dispose(); } };
 }
