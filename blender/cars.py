@@ -182,13 +182,14 @@ def lathe(name, m, prof, seg=48, axis='x', loc=(0, 0, 0)):
 def cage(S):
     """-> bmesh with material_index = patch id, list of patch names"""
     st, bm, names = S['st'], bmesh.new(), []; pid = lambda n: names.index(n) if n in names else (names.append(n) or len(names) - 1)
-    crease = bm.edges.layers.float.new('crease_edge'); row = bm.verts.layers.float.new('row'); col = bm.verts.layers.float.new('col'); N = len(st); V = {}
+    crease = bm.edges.layers.float.new('crease_edge'); row = bm.verts.layers.float.new('row'); col = bm.verts.layers.float.new('col'); up = bm.verts.layers.float.new('up'); N = len(st); V = {}
     def pos(i, k, x, z):
         y, sw, r = st[i]; w = r[4][0]; return (x, y - sw * (1 if 0 < k < 6 else (x / w) ** 2), z)  # one sweep down the whole side, so shut lines run straight
     for i in range(N):
         for k, (x, z) in enumerate(st[i][2]):
             for s in ((1, -1) if k < 10 else (1,)): V[i, k, s] = bm.verts.new(pos(i, k, s * x, z))
         V[i, 10, -1] = V[i, 10, 1]
+    for (i, k, s), v in V.items(): v[up] = k
     w0, w1 = S['wind']; g0, g1 = S['side']; b0, b1 = S['rearg']; plain = S.get('plain')
     def patch(i, k):
         if w0 <= i < w1 and k >= 8: return 'G:wind'
@@ -304,12 +305,12 @@ def shell(key, S, level):
         for ay in S['ax']:
             d = math.hypot(v.co.y - ay, v.co.z - wz)
             if abs(v.co.x) > .7 and v.co.z > .2: v.co.x += math.copysign(flare * (math.exp(-((d - ARCH) / .055) ** 2) if flare < .03 else min(1, max(0, (.545 - d) / .075)) ** .6), v.co.x)
-    f0, r0 = S['ax']; tri = lambda t: max(0, 1 - abs(t))
+    f0, r0 = S['ax']; ul = bm.verts.layers.float['up']
     for v in bm.verts:
-        x, y, z = v.co; s = math.copysign(1, x)
-        if abs(x) > .78 and z < .9:
-            t = (y - r0) / (f0 - r0); w = min(1, max(0, (t + .1) / .15)) * min(1, max(0, (1.0 - t) / .2)); zl = (.60 if not S.get('plain') else .74) - .10 * t; q = z - zl; v.co.x += s * w * ((.016 if S.get('plain') else .026) * (max(0, 1 - q / .022) if q > 0 else max(0, 1 + q / .20)) - .006)  # one crisp crease, falling away below
-        elif S['st'][S['wind'][0]][0] + .05 < y < S['st'][1][0] and z > .5: xl = .30 + .10 * (S['st'][0][0] - y) / 1.4; v.co.z += ((.013 if S.get('plain') else .020) * min(1, max(0, (xl + .012 - abs(x)) / .022))) * min(1, (S['st'][1][0] - y) / .12) * min(1, (y - S['st'][S['wind'][0]][0] - .05) / .2)
+        x, y, z = v.co; s = math.copysign(1, x); k = v[ul]  # both lines run along rows of the surface itself: a line that crosses rows comes out as a row of dashes under a strip light
+        if abs(x) > .78 and 1 < k < 5:
+            t = (y - r0) / (f0 - r0); w = min(1, max(0, (t + .1) / .15)) * min(1, max(0, (1.0 - t) / .2)); q = (k - 3.5) * .25; v.co.x += s * w * ((.016 if S.get('plain') else .024) * (max(0, 1 - q / .10) if q > 0 else max(0, 1 + q / .20)) - .006)  # one crisp crease, falling away below
+        elif S['st'][S['wind'][0]][0] + .05 < y < S['st'][1][0] and z > .5 and k > 6: v.co.z += ((.013 if S.get('plain') else .020) * min(1, max(0, (k - 7.75) / .25))) * min(1, (S['st'][1][0] - y) / .12) * min(1, (y - S['st'][S['wind'][0]][0] - .05) / .2)
     rl, cl = bm.verts.layers.float['row'], bm.verts.layers.float['col']; ty, tb = S['st'][-1][0], S['st'][-1][2][5][1]
     for v in bm.verts:  # bumpers fold in below a crisp line; a duck tail kicks up
         t = (v[rl] - (1 if v.co.y > 0 else 2)); k = min(1, max(0, v[cl] - 5), *(abs(v[cl] - e) for q, c in S.get('nose' if v.co.y > 0 else 'stern', {}) if q == (1 if v.co.y > 0 else 2) for e in (c, c + 1))) if v[cl] else 0
