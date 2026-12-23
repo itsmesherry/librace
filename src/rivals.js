@@ -23,7 +23,7 @@ export function raceLine(p) {
 }
 // One driver's version of it, with the speed he dares at every row: corner by corner from grip, then back from each corner as far as his brakes need.
 function study(p, r, sk) {
-  const base = raceLine(p), n = p.n, g = () => new Float64Array(n), d = g(), phi = g(), k = g(), v = g(), side = g(), G = r.spec.grip * (.72 + .24 * sk), aero = r.spec.aero || AERO, stop = r.spec.brake * r.stop * (.6 + .32 * sk), cut = clamp(.55 + .45 * sk, .5, 1), free = r.help ? TUNE.follow : 0;
+  const base = raceLine(p), n = p.n, g = () => new Float64Array(n), d = g(), phi = g(), k = g(), v = g(), side = g(), G = r.spec.grip * (.68 + .28 * sk), aero = r.spec.aero || AERO, stop = r.spec.brake * r.stop * (.55 + .37 * sk), cut = clamp(.55 + .45 * sk, .5, 1), free = r.help ? TUNE.follow : 0;
   for (let i = 0; i < n; i++) d[i] = at(base, i * STEP - r.apex) * cut;
   for (let i = 1; i < n - 1; i++) phi[i] = (d[i + 1] - d[i - 1]) / (2 * STEP); for (let i = 2; i < n - 2; i++) k[i] = p.k[i] + (phi[i + 1] - phi[i - 1]) / (2 * STEP);
   const top = c => { const q = Math.abs(c) - G * aero; return q > 1e-5 ? Math.min(200, Math.sqrt(G / q)) : 200; };
@@ -41,10 +41,10 @@ export function field(rule, ctx) {
     const me = (i + turn) % WHO.length, cast = rule.boss ? { ...WHO[BOSS[rule.boss] ?? 0], name: rule.boss, habit: undefined } : WHO[me], color = COLORS[me] === ctx.paint ? COLORS[9] : COLORS[me], sp = rule.formula ? CARS[K.carById('formula')] : rule.car ? CARS[K.carById(rule.car)] : cars[(i + turn) % cars.length] || CARS[ctx.car], up = rule.formula ? {} : carTo(sp, want), r = newCar(K.tuned(sp, up, ctx.wet), START + 9 * (i + 1), i % 2 ? LANE[0] : -LANE[0]);
     Object.assign(r, cast, { color: rule.car ? 0x17181c : color, up, rank: form[i], aim: r.d, help: !ctx.raw, rand: rng(rand() * 1e9 | 0), hold: 0, burn: 0, tow: 0, err: 0, cool: 0, cover: 0, free: 0, jam: 0, back: 0, think: rand() * .2, tank: .5, mix: { x: 0, v: 0 }, lat: { x: r.d, v: 0 }, seen: new Map() });
     const lack = clamp(want - K.rating(sp.id, up), -1.2, .6); // a boss who loves an old car, or one too good for this chapter, makes up the difference at the wheel
-    r.sk = skillOf(rule) - (rule.n > 1 ? form[i] / (rule.n - 1) * .16 : 0) + lack * .12; r.off += rand() * .25 + (1 - clamp(r.sk, 0, 1)) * .4; r.launch = rand() < .25 + r.sk * .5 ? 1.3 : 0; r.duel = rule.n === 1; r.two = rule.traffic === 1; r.ease = rule.type === 'hunt' ? 0 : 1; r.sk = clamp(r.sk, -.4, 1.15); r.wits = clamp(r.sk, -.4, 1); r.ln = study(ctx.path, r, r.sk); return r;
+    r.sk = skillOf(rule) - (rule.n > 1 ? form[i] / (rule.n - 1) * .16 : 0) + lack * .12; r.off += rand() * .25 + (1 - clamp(r.sk, 0, 1)) * .4; r.launch = rand() < .25 + r.sk * .5 ? 1.3 : 0; r.duel = rule.n === 1; r.two = rule.traffic === 1; r.ease = rule.type === 'hunt' ? 0 : 1; r.sk = clamp(r.sk, -.4, 1.15); r.wits = clamp(r.sk - .2, -.6, 1); /* how well they read traffic: behind how well they drive */ r.ln = study(ctx.path, r, r.sk); return r;
   });
 }
-const skillOf = rule => ({ hunt: -.3, duel: .2 }[rule.type] ?? 0) + rule.level * .27 - .15;
+const skillOf = rule => ({ hunt: -.3, duel: .2, cup: -.06 }[rule.type] ?? 0) + rule.level * .25 - .15;
 
 const LANES = [null, -EDGE, -5.3, -3.6, -1.8, 0, 1.8, 3.6, 5.3, EDGE], wide = (a, b) => (a.W + b.W) / 2 + .25;
 const hold = (gap, lead, brake) => Math.max(0, gap < 3 ? lead - 1 : lead + Math.sqrt(2 * brake * (gap - 3))); // the most speed that can still be matched to the car in front
@@ -83,8 +83,8 @@ export function driveRival(r, w, dt) {
     if (Math.abs(g) < len + 1) { if (Math.abs(lat) > .9 || g < 0) aim = lat > 0 ? Math.min(aim, o.d - W) : Math.max(aim, o.d + W); if (Math.abs(aim) > 7.2 && g > -1) slow = Math.min(slow, Math.max(0, vs(o)) - 2); }
     if (g > 0 && Math.abs(lat) < W) { const gap = g - len, cl = r.v - vs(o), gone = Math.abs(o.d - (off ? r.lane : own)) < W ? 99 : (W - Math.abs(lat)) / 4 + .8 - .4 * r.wits; if (gap < cl * gone + 1.5) slow = Math.min(slow, hold(gap, vs(o), r.spec.brake * (.45 + .35 * r.wits))); } }
   r.aim = clamp(aim, -7.3, 7.3); r.hold = slow < r.v ? 1 : 0;
-  // speed: what the road allows here. The one concession: whoever is well clear of the player looks after the car (a duellist more, so it stays a duel) until the last tenth, and whoever is behind pushes, by a hundredth at most.
-  const clearBy = r.duel ? smooth(20, 120, to) * .09 : smooth(90, 350, to) * .03, push = (to > 0 ? -clearBy * (1 - smooth(.82, .92, prog)) * r.ease : clamp(-to / 250, 0, 1) * .01) - r.late * (1 - smooth(.6, .7, prog)) * .5; let vt = lerp(at(ln.v, r.s + v * .06), at(ln.side, r.s + v * .06), clamp(mix, 0, 1)) * (1 + push) * (r.err > 1.4 ? 1 + r.miss : r.err ? .94 : 1);
+  // speed: what the road allows here. The one concession: whoever is well clear of the player looks after the car (a duellist more, so it stays a duel; out of sight more too, there is no traffic up there) until the last tenth, and whoever is behind pushes, by a hundredth at most.
+  const clearBy = r.duel ? smooth(20, 120, to) * .09 : smooth(90, 350, to) * .03 + smooth(500, 1000, to) * .05, push = (to > 0 ? -clearBy * (1 - smooth(.82, .92, prog)) * r.ease : clamp(-to / 250, 0, 1) * .01) - r.late * (1 - smooth(.6, .7, prog)) * .5; let vt = lerp(at(ln.v, r.s + v * .06), at(ln.side, r.s + v * .06), clamp(mix, 0, 1)) * (1 + push) * (r.err > 1.4 ? 1 + r.miss : r.err ? .94 : 1);
   // nitro: after a bend, with road ahead to use it on
   const last = prog > .88, on = r.nx, free = Math.min(vt, slow) - v, room = free > (on ? 1 : 5) && at(ln.v, r.s + v * (on ? 1 : 2)) > v + (on ? 1 : 5) && Math.abs(bend) < (on ? .007 : .0045) && v > 18, foe = r.near?.some(q => !q[0].dir && Math.abs(q[1]) < 30);
   const from = last ? .08 : r.nos > .9 && prog < .68 ? .97 : r.nos - (foe ? .12 : 0) + (1 - clamp(r.sk, 0, 1)) * .25, go = r.nx = racing && room && r.tank > (on ? .01 : from) && !r.crash && !r.done && time > 4;
@@ -92,7 +92,7 @@ export function driveRival(r, w, dt) {
   if (r.done) { vt = r.s > path.length - 120 - r.rank * 9 ? 0 : Math.min(vt, 30); } else if (time < r.off && racing) vt = 0;
   // nose to nose with something that will not move: back up, then go round
   r.jam = r.v < 3 && slow < 6 && time > 5 && !r.crash && !r.done ? r.jam + dt : 0; if (r.jam > .7) r.back = 1.7; if ((r.back -= dt) > 0) { slow = -9; r.jam = 0; }
-  autopilot(r, path, dt, slow < 0 ? r.d : r.aim, Math.min(vt, slow), 1, { k: at(path.k, r.s + v * .22) + (at(ln.k, r.s + v * .22) - at(path.k, r.s + v * .22)) * (1 - mix), phi: at(ln.phi, r.s + v * .1) * (1 - mix) + (r.mix.v * (r.lat.x - own) + (off ? r.lat.v * mix : 0)) / v, pow: clamp(.8 + .2 * r.sk + (r.burn ? .2 : 0) + push * 2, .7, 1), help: r.help });
+  autopilot(r, path, dt, slow < 0 ? r.d : r.aim, Math.min(vt, slow), 1, { k: at(path.k, r.s + v * .22) + (at(ln.k, r.s + v * .22) - at(path.k, r.s + v * .22)) * (1 - mix), phi: at(ln.phi, r.s + v * .1) * (1 - mix) + (r.mix.v * (r.lat.x - own) + (off ? r.lat.v * mix : 0)) / v, pow: clamp(.92 + .08 * r.sk + (r.burn ? .2 : 0) + push * 2, .7, 1), help: r.help });
   r.lock = r.err > 1.2 && r.brk > .5 && r.v > 15; r.slide = r.miss > .09 && r.err > 1.7 && r.err < 2 && r.v > 20;
   if (!r.done && r.s > path.finish) r.done = time;
 }
