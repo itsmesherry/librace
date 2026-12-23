@@ -31,7 +31,7 @@ npm install
 npm start
 ```
 
-`npm run build` makes a standalone app in `dist/`. It is tuned to hold 60 frames a second full screen on an M1 MacBook Air, and lowers its own resolution a little if a scene gets heavy.
+`npm run build` makes a standalone app in `dist/`, and `npm run install-app` also puts it in Applications. It is tuned to hold 60 frames a second full screen on an M1 MacBook Air, and lowers its own resolution a little if a scene gets heavy.
 
 | | Keyboard | Gamepad |
 |---|---|---|

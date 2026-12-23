@@ -9,7 +9,8 @@
     "start": "electron .",
     "models": "printf '%s\\n' halcyon solenne ibex corvid aurelian sedan hatch van truck bus cockpit | xargs -P2 -n1 /Applications/Blender.app/Contents/MacOS/Blender -b -P blender/cars.py -- models && /Applications/Blender.app/Contents/MacOS/Blender -b -P blender/nature.py -- models && /Applications/Blender.app/Contents/MacOS/Blender -b -P blender/facades.py -- models",
     "test": "node test.js && node test/ghost.test.js && node test/rivals.test.js",
-    "build": "electron-packager . COASTBREAKER --platform=darwin --overwrite --out=dist --icon=icon.icns --app-category-type=public.app-category.racing-games --extend-info=info.plist --ignore='^/(dist|blender|docs|test|\\.github)' && codesign --force --deep -s - dist/COASTBREAKER-darwin-*/COASTBREAKER.app"
+    "build": "electron-packager . COASTBREAKER --platform=darwin --overwrite --out=dist --icon=icon.icns --app-category-type=public.app-category.racing-games --extend-info=info.plist --ignore='^/(dist|blender|docs|test|\\.github)' && codesign --force --deep -s - dist/COASTBREAKER-darwin-*/COASTBREAKER.app",
+    "install-app": "npm run -s build && rm -rf /Applications/COASTBREAKER.app && ditto dist/COASTBREAKER-darwin-*/COASTBREAKER.app /Applications/COASTBREAKER.app"
   },
   "dependencies": {
     "three": "^0.188.0"
