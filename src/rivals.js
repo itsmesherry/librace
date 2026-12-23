@@ -44,7 +44,7 @@ export function field(rule, ctx) {
     r.sk = skillOf(rule) - (rule.n > 1 ? form[i] / (rule.n - 1) * .16 : 0) + lack * .12; r.off += rand() * .25 + (1 - clamp(r.sk, 0, 1)) * .4; r.launch = rand() < .25 + r.sk * .5 ? 1.3 : 0; r.duel = rule.n === 1; r.two = rule.traffic === 1; r.ease = rule.type === 'hunt' ? 0 : 1; r.sk = clamp(r.sk, -.4, 1.15); r.wits = clamp(r.sk - .2, -.6, 1); /* how well they read traffic: behind how well they drive */ r.ln = study(ctx.path, r, r.sk); return r;
   });
 }
-const skillOf = rule => ({ hunt: -.3, duel: .2, cup: -.06 }[rule.type] ?? 0) + rule.level * .25 - .15;
+const skillOf = rule => ({ hunt: -.3, duel: .2, cup: -.06 }[rule.type] ?? 0) + rule.level * .25 - (rule.formula ? .27 : .15); // no traffic to hide behind on a circuit
 
 const LANES = [null, -EDGE, -5.3, -3.6, -1.8, 0, 1.8, 3.6, 5.3, EDGE], wide = (a, b) => (a.W + b.W) / 2 + .25;
 const hold = (gap, lead, brake) => Math.max(0, gap < 3 ? lead - 1 : lead + Math.sqrt(2 * brake * (gap - 3))); // the most speed that can still be matched to the car in front
@@ -89,7 +89,7 @@ export function driveRival(r, w, dt) {
   const last = prog > .88, on = r.nx, free = Math.min(vt, slow) - v, room = free > (on ? 1 : 5) && at(ln.v, r.s + v * (on ? 1 : 2)) > v + (on ? 1 : 5) && Math.abs(bend) < (on ? .007 : .0045) && v > 18, foe = r.near?.some(q => !q[0].dir && Math.abs(q[1]) < 30);
   const from = last ? .08 : r.nos > .9 && prog < .68 ? .97 : r.nos - (foe ? .12 : 0) + (1 - clamp(r.sk, 0, 1)) * .25, go = r.nx = racing && room && r.tank > (on ? .01 : from) && !r.crash && !r.done && time > 4;
   if (go && !on && time - (r.lit ?? -99) > (Math.abs(to) < 35 ? 22 : 60)) { r.lit = time; say(last ? `${r.name} goes for it` : `${r.name} is on the nitro`); } r.burn = go ? Math.min(1, r.burn + dt * 6) : Math.max(0, r.burn - dt * 4); r.tank = clamp(r.tank + (go ? -.24 / (1 + (r.spec.nitro || 0) * .15) : .018 + r.tow * .05) * dt, 0, 1); r.boost = 1 + r.burn * (.95 + (r.spec.nitro || 0) * .1) + r.tow * .2 + (r.launch > 0 && time > r.off ? .5 : 0);
-  if (r.done) { vt = r.s > path.length - 120 - r.rank * 9 ? 0 : Math.min(vt, 30); } else if (time < r.off && racing) vt = 0;
+  if (r.done) { vt = r.s > path.length - 120 - r.rank * 9 ? 0 : Math.min(vt, 30); } else if (time < r.off) vt = 0; else r.off = -1; /* a hunt runs the clock twice: they leave once */
   // nose to nose with something that will not move: back up, then go round
   r.jam = r.v < 3 && slow < 6 && time > 5 && !r.crash && !r.done ? r.jam + dt : 0; if (r.jam > .7) r.back = 1.7; if ((r.back -= dt) > 0) { slow = -9; r.jam = 0; }
   autopilot(r, path, dt, slow < 0 ? r.d : r.aim, Math.min(vt, slow), 1, { k: at(path.k, r.s + v * .22) + (at(ln.k, r.s + v * .22) - at(path.k, r.s + v * .22)) * (1 - mix), phi: at(ln.phi, r.s + v * .1) * (1 - mix) + (r.mix.v * (r.lat.x - own) + (off ? r.lat.v * mix : 0)) / v, pow: clamp(.92 + .08 * r.sk + (r.burn ? .2 : 0) + push * 2, .7, 1), help: r.help });
