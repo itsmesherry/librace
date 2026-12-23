@@ -145,7 +145,7 @@ function ocean(T, sun) {
         float near=exp(-D/260.), gust=.7+.6*texture2D(wT,p/1900.+t*.0006).r; vec2 sl=(a.yz*.06+b.yz*.085+(c.yz*.085+d.yz*.07*exp(-D/90.))*gust)*${wind.toFixed(1)};
         float sg=mix(.17,.035,near)*gust*${wind.toFixed(1)}; vec3 N=normalize(vec3(-sl.x,1.,-sl.y)); float nv=max(.02,dot(N,V)); // sg: slopes too fine to see
         float F=.02+.98*pow(1.-nv,5.*exp(-2.69*sg))/(1.+22.7*pow(sg,1.5))*mix(.72,1.,near); vec3 R=reflect(-V,N); R.y=abs(R.y)+sg*1.7; R=normalize(R);
-        vec2 su=vec2((atan(R.z,R.x)-a0)/6.28319+.5,max(asin(min(R.y,1.))/1.5708,.02)); vec3 q=vec3(0.); for(float i=-1.;i<1.5;i++) q+=textureLod(map,su+vec2(i*sg*.2,0.),mix(5.5,2.5,near)).rgb*(2.-abs(i))/4.; q*=q; vec3 S=min(q/(1.004-q),vec3(3.))*k; // smeared sideways, or a cloud's edge draws a line down the sea
+        vec2 su=vec2((atan(R.z,R.x)-a0)/6.28319+.5,max(asin(min(R.y,1.))/1.5708,.02)); vec3 q=vec3(0.); for(float i=-1.;i<1.5;i++) q+=textureLod(map,su+vec2(i*sg*.2,0.),mix(6.5,3.5,near)).rgb*(2.-abs(i))/4.; q*=q; vec3 S=min(q/(1.004-q),vec3(3.))*k; // smeared sideways, or a cloud's edge draws a line down the sea
         float hgt=a.x*.5+b.x*.35+c.x*.15; vec3 body=(vec3(.004,.030,.058)+vec3(.0,.040,.038)*smoothstep(-.5,2.2,hgt)*(.4+.6*max(0.,dot(V,vec3(-sun.x,0.,-sun.z)))+.3))*lit*1.25${T.rain ? '*vec3(1.1,.72,.52)' : ''};
         vec3 col=mix(body,S,F);
         vec3 hv=normalize(V+sun); vec2 ds=-hv.xz/hv.y-sl; float s2=2.*sg*sg+.0022; col+=sc*sunI*min(14.,exp(-dot(ds,ds)/s2)/s2*.028*(.02+.98*pow(1.-max(0.,dot(hv,V)),5.))/max(.12,nv)); // sun glitter
