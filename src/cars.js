@@ -108,12 +108,6 @@ const CAB = await loader.loadAsync(new URL('../models/cockpit.glb', import.meta.
 const bakeWheels = (S, W, sc = 1) => S.axles.flatMap((z, i) => [-1, 1].map(s => mergeGeometries([W[i].trim, W[i].spokes]).clone().scale(sc, sc, sc).rotateY(s < 0 ? Math.PI : 0).translate(s * S.tw[i], RAD * sc, z)));
 for (const k of ['sedan_lo', 'hatch_lo', 'van_lo']) { const S = SH[k]; delete S.parts.lens; delete S.parts.tlens; S.parts.trim = mergeGeometries([S.parts.trim, ...bakeWheels(S, S.wheel)]); } // traffic wheels are part of the body: nobody sees them turn
 for (const k of SPORT) { delete SH[k + '_lo'].parts.lens; delete SH[k + '_lo'].parts.tlens; }
-{ // patrol car: the sedan in black and white with a light bar
-  const S = SH.sedan_lo, p = S.parts.paint.clone(), q = p.attributes.position, c = p.attributes.color = p.attributes.color.clone();
-  for (let i = 0; i < q.count; i++) if (!(Math.abs(q.getX(i)) > .72 && q.getY(i) < .97 && q.getZ(i) > -.86 && q.getZ(i) < .9)) for (const f of ['setX', 'setY', 'setZ']) c[f](i, .012);
-  const plain = g => { g = g.toNonIndexed(); g.deleteAttribute('uv'); return g; };
-  SH.cop = { ...S, parts: { ...S.parts, paint: p, trim: mergeGeometries([S.parts.trim.toNonIndexed(), flat(box(1.12, .03, .22, 0, 1.475, .36), 0x0b0b0d)]), red: plain(box(.52, .09, .2, -.28, 1.53, .36)), blue: plain(box(.52, .09, .2, .28, 1.53, .36)) } };
-}
 // Drop triangles nobody can see: no surface may move further than `err` metres, and shading, colour and material count as movement too.
 // The work takes two seconds, so its result lives in models/slim.bin: [corners before, corners after, corners...] per part. If a model changes, start with ?slim to write it afresh.
 const slimmable = files.flatMap(f => { const { paint, glass, ...rest } = SH[f].parts, mine = SPORT.includes(f); return [...(mine ? [] : [[paint, .004, 60], [glass, .004, 60]]), ...[...Object.values(rest), ...(SH[f].wheel || []).flatMap(q => Object.values(q))].map(g => [g, mine ? .001 : .004, 4])].filter(q => q[0]?.index); }); // glossy paint shows every ripple: the player's stays whole, the rest may barely bend
@@ -133,11 +127,10 @@ const tailBase = std(0x5a0505, .3, 0, { envMapIntensity: .5, emissive: 0xff0410,
 const shell = (type, light) => SH[light ? type + '_lo' : type] || SH[type];
 export const SHELL_LEN = t => shell(t, true).L;
 export function makeCar(type, color, traffic, finish = 'gloss') {
-  const F = FINISH[finish] || FINISH.gloss, live = !traffic && type !== 'cop' && { fin: { value: new THREE.Vector3(...F) }, wear: { value: new THREE.Vector2() }, soil: { value: new THREE.Color(.17, .13, .09) } };
-  const T = live ? trimLive : trimMat, S = shell(type, traffic || type === 'cop'), rolling = !!TIPS[type], g = new THREE.Group(), body = new THREE.Group(), wheels = []; g.add(body); g.rotation.order = 'YXZ';
-  if (type === 'cop') color = 0xffffff;
+  const F = FINISH[finish] || FINISH.gloss, live = !traffic && { fin: { value: new THREE.Vector3(...F) }, wear: { value: new THREE.Vector2() }, soil: { value: new THREE.Color(.17, .13, .09) } };
+  const T = live ? trimLive : trimMat, S = shell(type, traffic), rolling = !!TIPS[type], g = new THREE.Group(), body = new THREE.Group(), wheels = []; g.add(body); g.rotation.order = 'YXZ';
   const paint = pbr(live ? new THREE.MeshPhysicalMaterial({ color, envMapIntensity: .72, ...F[3] }) : std(color, finish === 'matte' ? .62 : .09, finish === 'metallic' ? .6 : .35), false, live), tail = glow(tailBase.clone());
-  const mats = { ...M, drl: M.lamp, lens: live ? lensLive : lensMat, tlens: tlensMat, trim: T, ...(live && { glass: glassLive }), paint, tail, red: std(0x500000, .3, 0, { emissive: 0xff0010, emissiveIntensity: 0 }), blue: std(0x000050, .3, 0, { emissive: 0x0030ff, emissiveIntensity: 0 }) };
+  const mats = { ...M, drl: M.lamp, lens: live ? lensLive : lensMat, tlens: tlensMat, trim: T, ...(live && { glass: glassLive }), paint, tail };
   T.shadowSide = paint.shadowSide = mats.glass.shadowSide = THREE.DoubleSide; /* the shell is open underneath: one-sided, the sun shone through it */
   for (const k in S.parts) { const m = new THREE.Mesh(S.parts[k], mats[k]); m.castShadow = k === 'paint' || k === 'trim' || k === 'glass'; m.receiveShadow = k === 'paint' || k === 'trim'; body.add(m); }
   if (rolling) S.axles.forEach((z, i) => { for (const s of [-1, 1]) { const hub = new THREE.Group(), spin = new THREE.Group(), flip = o => { o.rotation.y = s < 0 ? Math.PI : 0; return o; }; hub.position.set(s * S.tw[i], RAD, z); const me = flip(new THREE.Mesh(S.wheel[i].trim, T)); me.castShadow = true; spin.add(me); const spokes = flip(new THREE.Mesh(S.wheel[i].spokes, T)), blur = flip(new THREE.Mesh(blurG, blurMat)); blur.visible = false; blur.position.x = s * .085; spin.add(spokes, blur); hub.add(spin); if (!traffic) hub.add(flip(new THREE.Mesh(S.wheel[i].caliper, T))); g.add(hub); wheels.push({ hub, spin, spokes, blur, front: !i }); } });
@@ -145,7 +138,7 @@ export function makeCar(type, color, traffic, finish = 'gloss') {
   const flame = new THREE.Mesh(S.flame ||= geo((TIPS[type] || [0]).map(x => new THREE.ConeGeometry(.05, .8, 8, 1, true).rotateX(Math.PI / 2).translate(x, 0, .4))), flameM); flame.position.set(0, S.tipY, S.L / 2 + .06); flame.visible = false; g.add(flame);
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(S.W * BLOB[0], S.L * BLOB[1]).rotateX(-Math.PI / 2), S.blobM ||= contact(S)); blob.position.y = .03; g.add(blob);
   return { g, body, flame, wheels, blob, mats, paint, shell: S, L: S.L, W: S.W, damage(x) { if (live) live.wear.value.x = clamp(x, 0, 1); }, dirt(x, soil) { if (live) { live.wear.value.y = clamp(x, 0, 1); if (soil) live.soil.value.setHex(soil); } }, // both 0 = showroom
-     dispose() { for (const m of [paint, tail, mats.red, mats.blue]) m.dispose(); blob.geometry.dispose(); } };
+     dispose() { paint.dispose(); tail.dispose(); blob.geometry.dispose(); } };
 }
 // Driver's-eye interior: dash, live gauges, wheel, pillars, mirror.
 export function makeCockpit(rt) {

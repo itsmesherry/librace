@@ -25,6 +25,7 @@ export function noise(x, y = 0) {
 export const fbm = (x, y, o = 4) => { let a = .5, r = 0; while (o--) { r += a * noise(x, y); x = x * 2.03 + 17; y = y * 2.03 + 31; a *= .5; } return r; };
 
 export function buildPath(st) {
+  if (st.points) return buildCircuit(st);
   const R = rng(st.seed), n = Math.ceil(st.length / STEP) + 1;
   const h = new Float64Array(n), k = new Float64Array(n), x = new Float64Array(n), y = new Float64Array(n), z = new Float64Array(n), bank = new Float64Array(n);
   let i = 1, cur = 0, straight = 200;
@@ -36,14 +37,28 @@ export function buildPath(st) {
     for (let j = 1; j <= m && i < n; j++, i++) h[i] = cur + dh * smooth(0, 1, j / m);
     cur = h[i - 1]; straight = lerp(st.straight[0], st.straight[1], R());
   }
+  if (st.rev) h.reverse(); // the same bends met from the other end
   for (i = 0; i < n; i++) {
-    const s = i * STEP;
+    const s = i * STEP, u = st.rev ? st.length - s : s;
     if (i) { const a = (h[i] + h[i - 1]) / 2; x[i] = x[i - 1] + Math.sin(a) * STEP; z[i] = z[i - 1] - Math.cos(a) * STEP; }
     k[i] = (h[Math.min(n - 1, i + 1)] - h[Math.max(0, i - 1)]) / (2 * STEP);
-    y[i] = st.base + st.climb * Math.sin(Math.PI * s / st.length) ** 2 + st.hills[0] * (noise(s / 420, st.seed) - .5) * 2 + st.hills[1] * (noise(s / 130, st.seed + 9) - .5) * 2 * smooth(0, 300, s);
+    y[i] = st.base + st.climb * Math.sin(Math.PI * s / st.length) ** 2 + st.hills[0] * (noise(u / 420, st.seed) - .5) * 2 + st.hills[1] * (noise(u / 130, st.seed + 9) - .5) * 2 * smooth(0, 300, s);
   }
   for (i = 0; i < n; i++) { let a = 0, c = 0; for (let j = -4; j <= 4; j++) if (k[i + j] !== undefined) { a += k[i + j]; c++; } bank[i] = clamp(a / c * 7, -.09, .09); }
   return { n, h, k, x, y, z, bank, length: (n - 1) * STEP, finish: (n - 1) * STEP - 350 };
+}
+// A closed track: a smooth loop through st.points ([x, z] in metres, any scale: st.length sets the real size), laid down once per lap, so s simply
+// keeps growing and every lap reads the same places. p.lap = metres in one lap, p.line = where the start line is; p.wall = how far out the barrier stands.
+export function buildCircuit(st) {
+  const P = st.rev ? [st.points[0], ...st.points.slice(1).reverse()] : st.points, m = P.length, raw = [];
+  for (let i = 0; i < m; i++) for (let j = 0; j < 200; j++) { const [a, b, c, d] = [-1, 0, 1, 2].map(o => P[(i + o + m) % m]), u = j / 200; raw.push([0, 1].map(q => b[q] + .5 * u * (c[q] - a[q] + u * (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q] + u * (3 * (b[q] - c[q]) + d[q] - a[q]))))); }
+  const run = [0]; for (let i = 1; i <= raw.length; i++) run.push(run[i - 1] + Math.hypot(raw[i % raw.length][0] - raw[i - 1][0], raw[i % raw.length][1] - raw[i - 1][1]));
+  const N = Math.round(st.length / STEP), sc = N * STEP / run[raw.length], X = [], Z = []; for (let i = 0, j = 0; i < N; i++) { const s = i * STEP / sc; while (run[j + 1] < s) j++; const f = (s - run[j]) / (run[j + 1] - run[j]), a = raw[j], b = raw[(j + 1) % raw.length]; X.push(lerp(a[0], b[0], f) * sc); Z.push(lerp(a[1], b[1], f) * sc); }
+  const H = [], w = i => (i % N + N) % N; let turn = 0; for (let i = 0; i <= N; i++) { let a = Math.atan2(X[w(i + 1)] - X[w(i - 1)], -(Z[w(i + 1)] - Z[w(i - 1)])); if (i) { a += turn; while (a - H[i - 1] > Math.PI) { a -= 2 * Math.PI; turn -= 2 * Math.PI; } while (a - H[i - 1] < -Math.PI) { a += 2 * Math.PI; turn += 2 * Math.PI; } } H.push(a); }
+  const K0 = X.map((_, i) => { let a = 0; for (let j = -2; j <= 2; j++) { const q = w(i + j); a += (H[q + 1] - H[q]) / STEP; } return a / 5; }), line = 100, laps = st.laps || 3, n = N * laps + Math.ceil(700 / STEP), spin = H[N] - H[0], g = () => new Float64Array(n), h = g(), k = g(), x = g(), y = g(), z = g(), bank = g();
+  for (let i = 0; i < n; i++) { const q = i % N, a = 2 * Math.PI * q / N * (st.rev ? -1 : 1); x[i] = X[q]; z[i] = Z[q]; h[i] = H[q] + spin * (i / N | 0); k[i] = K0[q]; y[i] = st.base + (st.hills || []).reduce((v, [amp, times, at0]) => v + amp * Math.sin(a * times + at0), 0); }
+  for (let i = 0; i < n; i++) { let a = 0; for (let j = -4; j <= 4; j++) a += K0[w(i + j)]; bank[i] = clamp(a / 9 * (st.camber ?? 4), -.09, .09); }
+  return { n, h, k, x, y, z, bank, length: (n - 1) * STEP, finish: line + laps * N * STEP, lap: N * STEP, laps, line, wall: st.wall || WALL };
 }
 export function at(arr, s) { const f = clamp(s / STEP, 0, arr.length - 1.001), i = f | 0; return lerp(arr[i], arr[i + 1], f - i); }
 // Catmull-Rom height: linear rows would make the car hop at every seam.
@@ -63,15 +78,15 @@ export function sample(p, s, d, o = {}) {
   o.x = at(p.x, s) + Math.cos(h) * d; o.z = at(p.z, s) + Math.sin(h) * d; o.y = height(p, s, d);
   o.slope = (height(p, s + 1.5, 0) - height(p, s - 1.5, 0)) / 3; return o;
 }
-export function curveSpeed(p, s, v, grip) {
+export function curveSpeed(p, s, v, grip, aero = AERO) {
   let best = 200;
-  for (let q = 0, end = 30 + v * v / 15; q < end; q += STEP) { const k = Math.abs(at(p.k, s + q)); const q2 = k - grip * AERO; if (q2 > 1e-5) best = Math.min(best, Math.sqrt(grip / q2 + 2 * 9 * q)); }
+  for (let q = 0, end = 30 + v * v / 15; q < end; q += STEP) { const k = Math.abs(at(p.k, s + q)); const q2 = k - grip * aero; if (q2 > 1e-5) best = Math.min(best, Math.sqrt(grip / q2 + 2 * 9 * q)); }
   return best;
 }
 
 export const IDLE = .13;
 export function newCar(spec, s, d) {
-  return { spec, s, d, v: 0, psi: 0, phi: 0, steer: 0, delta: 0, skid: 0, yaw: 0, gear: 1, rpm: IDLE, shift: 0, y: null, vy: 0, air: false, alat: 0, along: 0, slip: 0, crash: 0, spin: 0, auto: true, L: spec.L || 4.5, W: 1.9, ev: [], thr: 0, brk: 0, drift: 0, flat: 0 };
+  return { spec, s, d, v: 0, psi: 0, phi: 0, steer: 0, delta: 0, skid: 0, yaw: 0, gear: 1, rpm: IDLE, shift: 0, y: null, vy: 0, air: false, alat: 0, along: 0, slip: 0, crash: 0, spin: 0, auto: true, L: spec.L || 4.5, W: 1.9, ev: [], thr: 0, brk: 0, drift: 0 };
 }
 export function crash(c, power, why) { if (c.crash > 0 || c.safe > 0) return; c.why = why; c.crash = 2.6; c.spin = (c.d > 0 ? 1 : -1) * (5 + power * .1); c.vy = 4 + power * .06; c.air = true; c.ev.push(['crash', power]); }
 export function stepCar(c, inp, p, dt) {
@@ -86,7 +101,7 @@ export function stepCar(c, inp, p, dt) {
   }
   // drivetrain
   const av = Math.abs(c.v);
-  c.shift = Math.max(0, c.shift - dt); c.safe = Math.max(0, (c.safe || 0) - dt); c.flat = Math.max(0, c.flat - dt); // spiked tyres: run-flats, they come back
+  c.shift = Math.max(0, c.shift - dt); c.safe = Math.max(0, (c.safe || 0) - dt);
   if (c.auto && !c.shift && c.v > 0) {
     if (c.rpm > .965 && c.gear < g.length) { c.gear++; c.shift = .16; }
     else if (c.gear > 1 && av / g[c.gear - 2] < (thr > .8 ? .8 : .55)) { c.gear--; c.shift = .1; }
@@ -98,17 +113,17 @@ export function stepCar(c, inp, p, dt) {
   let a = 0;
   const reverse = c.v < .5 && brk > 0 && !thr;
   if (!c.air) {
-    if (!c.shift) a += Math.min(thr * sp.accel * tq * g[0] / g[c.gear - 1] * (c.boost || 1), 13.5 * (sp.wet ?? 1)); // what the tyres can put down
+    if (!c.shift) a += Math.min(thr * sp.accel * tq * g[0] / g[c.gear - 1] * (c.boost || 1), (sp.bite || 13.5) * (sp.wet ?? 1)); // what the tyres can put down
     if (reverse) a -= c.v > -8 ? 5 * brk : 0; else a -= Math.sign(c.v) * brk * sp.brake;
     if (hb) a -= Math.sign(c.v) * 4;
-    a -= Math.sign(c.v) * (.25 + (thr ? 0 : .9 * c.rpm) + (off ? .5 + av * .03 : 0) + (c.flat ? Math.max(0, av - 34) * .35 : 0));
+    a -= Math.sign(c.v) * (.25 + (thr ? 0 : .9 * c.rpm) + (off ? .5 + av * .03 : 0));
     a -= 9.81 * (height(p, c.s + 1, c.d) - height(p, c.s - 1, c.d)) / 2 * .6;
   }
   a -= cd * c.v * av;
   const nv = c.v + a * dt;
   c.v = !thr && !reverse && Math.sign(nv) !== Math.sign(c.v) ? 0 : nv;
   if (!wrecked) {
-    const v = Math.abs(c.v), fwd = c.v < 0 ? -1 : 1, G = sp.grip * (1 + v * v * AERO) * (off ? .92 : 1) * (c.flat ? .8 : 1), beta = c.psi - c.phi;
+    const v = Math.abs(c.v), fwd = c.v < 0 ? -1 : 1, G = sp.grip * (1 + v * v * (sp.aero || AERO)) * (off ? .92 : 1), beta = c.psi - c.phi;
     const vx = Math.max(v * Math.cos(beta), 1), vy = -v * Math.sin(beta), front = Math.atan((vy + FA * c.yaw) / vx), rear = Math.atan((vy - RA * c.yaw) / vx);
     const slide = clamp(Math.abs(beta) * 2, 0, 1), counter = c.steer * beta < 0 ? 1 + slide : 1; // wider range when catching a slide
     const lock = clamp(front + c.steer * PEAK * counter + c.steer * clamp(1 - v / 14, 0, 1) * .5, -.62, .62);
@@ -138,7 +153,7 @@ export function stepCar(c, inp, p, dt) {
   c.s = clamp(c.s + ds, 10, p.length - 20); c.d += c.v * Math.sin(c.phi) * dt;
   c.phi -= k * ds; c.psi -= k * ds;
   c.phi = clamp(c.phi, -1.35, 1.35); c.psi = clamp(c.psi, -1.6, 1.6);
-  const lim = WALL - .95; c.scrape = false;
+  const lim = (p.wall || WALL) - .95; c.scrape = false;
   { const sd = Math.sign(c.d), away = -c.steer * sd; if (!wrecked && away > 0 && c.v > 5 && Math.abs(c.d) > lim - .15 && c.phi * sd > -away * .1) { c.phi = -sd * away * .1; if (c.psi * sd > c.phi * sd) c.psi = c.phi; } } // the rail pushes back even when a crest has the tyres off the ground
   if (Math.abs(c.d) > lim) {
     const sd = Math.sign(c.d), hit = c.v * Math.sin(c.phi) * sd; c.d = sd * lim;
@@ -166,17 +181,17 @@ export function stepCar(c, inp, p, dt) {
 export const TUNE = { slow: 6.5, fast: 4.5, back: 11, centre: 1.4, follow: .35, damp: 36, load: .02 };
 export function steerTo(c, x, dt) { const rate = Math.abs(x) < Math.abs(c.steer) || x * c.steer < 0 ? TUNE.back : lerp(TUNE.slow, TUNE.fast, smooth(20, 70, Math.abs(c.v))); c.steer += clamp(x - c.steer, -rate * dt, rate * dt); }
 
-// One driver for the rival, the cops, the finish-line autopilot and the tests.
+// One driver for the rivals, the finish-line autopilot and the tests.
 export function autopilot(c, p, dt, targetD, vmax = 200, skill = 1) {
   const v = Math.max(c.v, 3), look = c.s + v * .22, grip = c.spec.grip;
-  const kk = at(p.k, look), ag = grip * (1 + v * v * AERO);
+  const kk = at(p.k, look), ag = grip * (1 + v * v * (c.spec.aero || AERO));
   const aim = clamp((targetD - c.d) * clamp(2.2 / v, .02, .12), -.2, .2), rate = kk * v + (aim - c.phi) * 2.4;
   c.steer = clamp(untyre(rate * v / ag) + (rate - c.yaw) * 1.1, -1, 1);
-  const vt = Math.min(vmax, curveSpeed(p, c.s, v, grip * .82 * skill)), e = vt - c.v;
+  const vt = Math.min(vmax, curveSpeed(p, c.s, v, grip * .82 * skill, c.spec.aero)), e = vt - c.v;
   stepCar(c, { thr: e > 0 ? clamp(e * .5, .1, 1) : 0, brk: e < -1 ? clamp(-e * .15, 0, 1) : 0, hand: c.slide }, p, dt);
 }
 // Steering help for keyboard players: follows part of the curve, settles on straights, nudges off the walls. Pedals are never touched unless autoBrake is on.
-export const tooFast = (c, p) => c.v - curveSpeed(p, c.s, c.v, c.spec.grip * .82);
+export const tooFast = (c, p) => c.v - curveSpeed(p, c.s, c.v, c.spec.grip * .82, c.spec.aero);
 export function brakeHelp(c, inp, p) {
   if (c.v < 12 || c.crash > 0 || inp.hand) return inp;
   const over = tooFast(c, p);
@@ -196,8 +211,6 @@ export const line = (p, s) => clamp(at(p.k, s + 15) * 1100 - (at(p.k, s + 110) +
 // How hard a rival drives (e: about .3 crawling, 1 flat out). For most of the road a slow loop learns the player's pace (r.form) and keeps the pack together;
 // over the last third the loop lets go (only a little on Easy), so whoever drives that part better than they drove before wins it. The level sets how fast that last part can be.
 export function effort(r, gap, done, lv, dt) { const late = smooth(.6, .75, done), free = late * clamp(.6 + lv * .4, .2, 1), best = .89 + lv * (lv < 0 ? .25 : .17), pace = lerp(r.form, Math.min(best, (r.form + best) / 2), late), e = clamp(pace - gap / lerp(420, 3000, free), 0, 1.35); if (gap > -150) r.form = clamp(r.form + (e - r.form) * (1 - late) * dt / 12, .2, 1.2); return e; }
-// Can a patrol car still see its target? Close always; further off only along an open, fairly straight road.
-export const sees = (p, a, b, dark = false) => Math.abs(a - b) < 55 || Math.abs(a - b) < 260 && !dark && Math.abs(at(p.h, a) - at(p.h, b)) < .3;
 // Speed at which a car with this gap in front can still slow to the leader's speed without drama.
 export const follow = (gap, lead, brake = 5.5) => gap < 3 ? lead * .8 : Math.sqrt(lead * lead + 2 * brake * (gap - 3));
 export const vs = o => o.dir ? o.v * o.dir : o.v * Math.cos(o.phi || 0);
@@ -217,7 +230,7 @@ export function collide(a, b) {
   if (rel <= 0) return .5;
   addV(a, -sl * rel * 1.15 * fa); addV(b, sl * rel * 1.15 * fb);
   // Only whoever drove into the other can be wrecked, or both when they meet head-on: a car struck from behind is shoved along, never flipped by something its driver could not see.
-  const front = sl > 0 ? b : a, headOn = vs(front) < -3; if (rel > 30 && lat > .9) for (const o of [a, b]) if (o.dir) { o.wreck = 8; o.spin = (Math.random() - .5) * 8; } else if (headOn || o !== front) { const x = o === a ? b : a; crash(o, rel, headOn ? 'Head-on collision' : 'Ran into ' + (x.name || (x.dir ? 'traffic' : 'a patrol car'))); }
+  const front = sl > 0 ? b : a, headOn = vs(front) < -3; if (rel > 30 && lat > .9) for (const o of [a, b]) if (o.dir) { o.wreck = 8; o.spin = (Math.random() - .5) * 8; } else if (headOn || o !== front) { const x = o === a ? b : a; crash(o, rel, headOn ? 'Head-on collision' : 'Ran into ' + (x.name || 'traffic')); }
   return rel;
 }
 
@@ -228,8 +241,9 @@ export const CARS = [
   { id: 'ibex', name: 'IBEX SIX', tag: 'Short, light and planted. Owns the mountains.', accel: 9.0, vmax: 84, grip: 20.4, brake: 18.5, gears: G(20, 32, 45, 58, 72, 88), color: 0xf2b705, hp: 410, voice: 3 },
   { id: 'corvid', name: 'CORVID R', tag: 'Boxy little rally coupe. Slowest here, and the easiest to love.', accel: 8.4, vmax: 78, grip: 19.2, brake: 17.5, gears: G(19, 30, 42, 54, 67, 82), color: 0xe4e6e8, hp: 300, voice: 2 },
   { id: 'aurelian', name: 'AURELIAN LM', tag: 'Long-tail hypercar. Everything, all at once.', accel: 11.2, vmax: 98, grip: 20.8, brake: 19, gears: G(26, 40, 55, 71, 87, 103), color: 0x0c5b3c, hp: 820, voice: 6 },
+  // Open-wheel racer, lent to everyone on the circuits. aero: downforce per (m/s)^2, bite: what the tyres put down off the line.
+  { id: 'formula', name: 'VANTA F9', tag: 'Open wheels, huge wings. Grips harder the faster it goes.', accel: 15.5, vmax: 95, grip: 23, brake: 27, gears: G(24, 36, 49, 62, 75, 88, 101), color: 0x0b6e8f, hp: 980, voice: 5, aero: 1.6e-4, bite: 19, ring: 1 },
 ];
-export const COP = { id: 'cop', accel: 11.5, vmax: 94, grip: 19, brake: 17, gears: G(24, 38, 54, 72, 98), color: 0x101318, voice: 4 };
 export const STAGES = [
   { id: 'coast', name: 'SALTWIND COAST', tag: 'Cliffside highway at golden hour', seed: 41, length: 8600, R: [165, 460], straight: [50, 280], base: 42, climb: 26, hills: [13, 4.5] },
   { id: 'pass', name: 'KESTREL PASS', tag: 'Alpine switchbacks, tunnels and snow', seed: 77, length: 7600, R: [105, 320], straight: [30, 190], base: 60, climb: 170, hills: [12, 5] },
@@ -239,4 +253,14 @@ export const STAGES = [
   { id: 'pass', name: 'GLASSWATER DESCENT', tag: 'Fast valley sweepers under the glacier', seed: 905, length: 8400, R: [190, 520], straight: [60, 320], base: 60, climb: 120, hills: [13, 5] },
   { id: 'city', name: 'HARBOR LOOP', tag: 'Tight ramps and dockside lights', seed: 377, length: 7200, R: [150, 420], straight: [50, 260], base: 20, climb: 0, hills: [9, 5] },
   { id: 'mesa', name: 'SUNFALL CANYON', tag: 'Blind crests through a narrow gorge', seed: 541, length: 7400, R: [140, 380], straight: [40, 240], base: 60, climb: 70, hills: [15, 6] },
+  { id: 'pass', name: 'TIMBERLINE', tag: 'Fast logging road under giant firs', seed: 1203, length: 8200, R: [150, 520], straight: [40, 260], base: 60, climb: 60, hills: [14, 5] },
+  { id: 'mesa', name: 'WHITE BASIN', tag: 'Flat out across the salt', seed: 88, length: 11000, R: [420, 1100], straight: [300, 900], base: 40, climb: 0, hills: [5, 2] },
+  { id: 'city', name: 'VIADUCT NINE', tag: 'Stacked expressway above the old town', seed: 1471, length: 8000, R: [130, 460], straight: [60, 320], base: 30, climb: 20, hills: [12, 5] },
+  { id: 'coast', name: 'THE CORNICHE', tag: 'Terraced bends high over the bay', seed: 2077, length: 7800, R: [105, 300], straight: [30, 180], base: 60, climb: 90, hills: [14, 5] },
 ];
+STAGES.push(...STAGES.map(s => ({ ...s, rev: true }))); // 12 to 23: the same roads driven the other way
+// 24 on: closed circuits, then the same ones the other way. points: the shape, first point on the start straight, driven in order.
+const CIRCUITS = [
+  { id: 'ring', name: 'MERIDIAN RING', tag: 'Grandstands, kerbs and three laps to settle it', points: [[0, 0], [0, -500], [40, -820], [260, -900], [420, -760], [400, -520], [560, -380], [820, -420], [980, -260], [900, 20], [660, 60], [520, 200], [300, 160], [180, 330], [40, 260]], length: 4200, laps: 3, wall: 20, base: 20, hills: [[4, 1, 0], [2, 3, 1]] },
+];
+export const RING = STAGES.length; STAGES.push(...CIRCUITS, ...CIRCUITS.map(s => ({ ...s, rev: true })));
