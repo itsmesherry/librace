@@ -185,7 +185,7 @@ export function stepCar(c, inp, p, dt) {
   // vertical
   const gy = height(p, c.s, c.d); if (c.y === null) c.y = gy;
   c.vy -= 12 * dt; const ny = c.y + c.vy * dt;
-  if (ny <= gy + .004) {
+  if (ny <= gy + .001) {
     const gv = clamp((gy - (c.gy ?? gy)) / dt, -30, 30), land = gv - c.vy;
     if (c.air && land > 1.5) c.ev.push(['land', land]);
     c.air = false; c.y = gy; c.vy = wrecked && land > 2 ? gv + land * .35 : gv;
