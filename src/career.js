@@ -1,6 +1,6 @@
 // Career rules: events, medals, money, upgrades. Pure logic, no DOM, so test.js can play it.
 import { CARS } from './sim.js';
-export const PAR = [125, 129, 120, 127, 117, 120, 106, 114, 128, 150, 131, 140, 124, 129, 120, 127, 117, 121, 105, 114, 127, 150, 130, 140, 303, 310]; // seconds: clean run of each road in a stock IBEX, checked by test.js
+export const PAR = [129, 136, 124, 131, 123, 125, 110, 119, 134, 156, 138, 148, 128, 137, 124, 131, 123, 127, 109, 119, 132, 156, 137, 148, 320, 326]; // seconds: clean run of each road in a stock IBEX, checked by test.js
 export const PRICE = { corvid: 0, ibex: 16000, solenne: 26000, halcyon: 38000, aurelian: 110000 };
 export const PARTS = { engine: ['Engine', 'Acceleration and top speed'], tyres: ['Tyres', 'Cornering grip'], brakes: ['Brakes', 'Shorter stops'], nitro: ['Nitro', 'Stronger, lasts longer'] };
 export const MAXUP = 5;

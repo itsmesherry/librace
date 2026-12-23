@@ -96,22 +96,23 @@ export function sample(p, s, d, o = {}) {
   o.x = at(p.x, s) + Math.cos(h) * d; o.z = at(p.z, s) + Math.sin(h) * d; o.y = height(p, s, d);
   o.slope = (height(p, s + 1.5, 0) - height(p, s - 1.5, 0)) / 3; return o;
 }
-export function curveSpeed(p, s, v, grip) {
+export function curveSpeed(p, s, v, grip, aero = AERO) {
   let best = 200;
-  for (let q = 0, end = 30 + v * v / 15; q < end; q += STEP) { const k = Math.abs(at(p.k, s + q)); const q2 = k - grip * AERO; if (q2 > 1e-5) best = Math.min(best, Math.sqrt(grip / q2 + 2 * 9 * q)); }
+  for (let q = 0, end = 30 + v * v / 15; q < end; q += STEP) { const k = Math.abs(at(p.k, s + q)); const q2 = k - grip * aero; if (q2 > 1e-5) best = Math.min(best, Math.sqrt(grip / q2 + 2 * 9 * q)); }
   return best;
 }
 
 export const IDLE = .13;
 export function newCar(spec, s, d) {
-  return { spec, s, d, v: 0, psi: 0, phi: 0, steer: 0, delta: 0, skid: 0, yaw: 0, gear: 1, rpm: IDLE, shift: 0, y: null, vy: 0, air: false, alat: 0, along: 0, slip: 0, crash: 0, spin: 0, auto: true, L: spec.L || 4.5, W: 1.9, ev: [], thr: 0, brk: 0, drift: 0 };
+  return { spec, s, d, v: 0, psi: 0, phi: 0, steer: 0, delta: 0, skid: 0, yaw: 0, gear: 1, rpm: IDLE, shift: 0, y: null, vy: 0, air: false, alat: 0, along: 0, slip: 0, crash: 0, spin: 0, auto: true, L: spec.L || 4.5, W: 1.9, ev: [], thr: 0, brk: 0, bp: 0, wt: 0, abs: 0, drift: 0 };
 }
 export function crash(c, power, why) { if (c.crash > 0 || c.safe > 0) return; c.why = why; c.crash = 2.6; c.spin = (c.d > 0 ? 1 : -1) * (5 + power * .1); c.vy = 4 + power * .06; c.air = true; c.ev.push(['crash', power]); }
+const foot = (x, to, dt) => x + clamp(to - x, -16 * dt, 9 * dt); // pedals have travel: a key is all or nothing, a foot takes a tenth of a second, so the weight moves instead of jumping
 export function stepCar(c, inp, p, dt) {
   if (!(dt > 0)) return; // duplicate frame timestamps happen; acceleration divides by dt
   const sp = c.spec, k = at(p.k, c.s), g = sp.gears, off = Math.abs(c.d) > ROAD - .4, trap = p.wall > WALL ? smooth(ROAD + 1, ROAD + 4, Math.abs(c.d)) : 0; // a circuit's run-off: gravel that drags and slides
   const v0 = c.v;
-  let thr = clamp(inp.thr, 0, 1), brk = clamp(inp.brk, 0, 1); const hb = !!inp.hand;
+  let thr = foot(c.thr, clamp(inp.thr, 0, 1), dt), brk = c.bp = foot(c.bp, clamp(inp.brk, 0, 1), dt); const hb = !!inp.hand;
   const wrecked = c.crash > 0;
   if (wrecked) {
     thr = 0; brk = 0; c.crash = Math.max(0, c.crash - dt); c.v *= Math.exp(-dt * (c.air ? .35 : 1.5)); c.phi *= Math.exp(-dt * 2);
@@ -128,40 +129,44 @@ export function stepCar(c, inp, p, dt) {
   c.rpm += (Math.min(want, 1.03) - c.rpm) * Math.min(1, dt * 14);
   const tq = av / g[c.gear - 1] > 1 ? 0 : 1 - ((c.rpm - .7) / .85) ** 2;
   const topA = sp.accel * g[0] / g[g.length - 1] * .88, cd = topA / sp.vmax ** 2;
-  let a = 0;
+  const G = sp.grip * (1 + av * av * (sp.aero || AERO)) * (off ? .92 - .3 * trap : 1), side = Math.min(1, Math.abs(c.alat) / G); // all the tyres can do, and how much of it the corner is already using
+  let a = 0, drive = 0, stop = 0;
   const reverse = c.v < .5 && brk > 0 && !thr;
   if (!c.air) {
-    if (!c.shift) a += Math.min(thr * sp.accel * tq * g[0] / g[c.gear - 1] * (c.boost || 1), 13.5 * (sp.wet ?? 1)); // what the tyres can put down
-    if (reverse) a -= c.v > -8 ? 5 * brk : 0; else a -= Math.sign(c.v) * brk * sp.brake;
+    if (!c.shift) a = Math.min(thr * sp.accel * tq * g[0] / g[c.gear - 1] * (c.boost || 1), 13.5 * (sp.wet ?? 1)); // what the tyres can put down
+    drive = a / G; stop = reverse ? 0 : brk * sp.brake / G;
+    if (reverse) a -= c.v > -8 ? 5 * brk : 0; else a -= Math.sign(c.v) * brk * sp.brake * Math.sqrt(1 - (.6 * side) ** 2); // a tyre that is cornering has less left for stopping
     if (hb) a -= Math.sign(c.v) * 4;
-    a -= Math.sign(c.v) * (.25 + (thr ? 0 : .9 * c.rpm) + (off ? .5 + av * (.03 + .13 * trap) : 0));
+    a -= Math.sign(c.v) * (.25 + (thr ? 0 : 1.8 * c.rpm) + (off ? .5 + av * (.03 + .13 * trap) : 0));
     a -= 9.81 * (height(p, c.s + 1, c.d) - height(p, c.s - 1, c.d)) / 2 * .6;
   }
   a -= cd * c.v * av;
   const nv = c.v + a * dt;
   c.v = !thr && !reverse && Math.sign(nv) !== Math.sign(c.v) ? 0 : nv;
+  c.abs = c.air ? 0 : smooth(.86, 1.15, Math.hypot(stop, stop && side)); // how hard the anti-lock is working: heard, felt and seen, never steered by
   if (!wrecked) {
-    const v = Math.abs(c.v), fwd = c.v < 0 ? -1 : 1, G = sp.grip * (1 + v * v * AERO) * (off ? .92 - .3 * trap : 1), beta = c.psi - c.phi;
+    const v = Math.abs(c.v), fwd = c.v < 0 ? -1 : 1, beta = c.psi - c.phi;
     const vx = Math.max(v * Math.cos(beta), 1), vy = -v * Math.sin(beta), front = Math.atan((vy + FA * c.yaw) / vx), rear = Math.atan((vy - RA * c.yaw) / vx);
     const slide = clamp(Math.abs(beta) * 2, 0, 1), counter = c.steer * beta < 0 ? 1 + slide : 1; // wider range when catching a slide
     const lock = clamp(front + c.steer * PEAK * counter + c.steer * clamp(1 - v / 14, 0, 1) * .5, -.62, .62);
     c.delta += (lock - c.delta) * Math.min(1, dt * 30);
     if (c.air) { c.alat = 0; c.skid = 0; c.psi += c.yaw * dt; }
     else {
-      const af = c.delta - front, ar = -rear, load = clamp(c.along * TUNE.load, -.16, .1); // weight shifts to the nose under braking
-      const drive = clamp(Math.abs(a) / G, 0, .9), rg = G * (1.09 + load) * (hb ? .6 : Math.sqrt(1 - drive * drive * (brk ? .25 : .45)));
-      const Ff = G * (1 - load) * tyre(af) / 2, Fr = rg * tyre(ar) / 2, ay = Ff * Math.cos(c.delta) + Fr;
+      const af = c.delta - front, ar = -rear, rwd = sp.rear ?? 1; c.wt += (clamp(c.along, -18, 12) - c.wt) * Math.min(1, dt * 9); const load = c.wt * TUNE.load * (sp.shift || 1); // the weight goes to the nose under braking, to the tail under power, and takes a moment to get there
+      // Each axle has one budget for turning, driving and stopping, and its share of the weight sets the size of it.
+      const Ff = G * (1 - load) * Math.sqrt(1 - (.62 * Math.min(1, stop)) ** 2 - (Math.min(.75, drive) * (1 - rwd)) ** 2) * tyre(af) / 2, Fr = G * ((sp.tail || 1.09) + load) * (hb ? .6 : Math.sqrt(1 - (.45 * Math.min(1, stop)) ** 2 - (Math.min(.75, drive) * rwd) ** 2)) * tyre(ar) / 2, ay = Ff * Math.cos(c.delta) + Fr;
       let yawA = (FA * Ff - RA * Fr) / 1.35;
 // Stability control: a spring on slide angle plus a damper on yaw. Spring alone snaps back into the opposite spin.
-      const free = hb ? .38 : inp.help ? .1 : .2, over = Math.max(0, Math.abs(beta) - free), sliding = smooth(.05, .25, Math.abs(beta));
-      yawA -= Math.sign(beta) * over * (hb ? 45 : inp.help ? 20 : 9) + (c.yaw - ay / Math.max(v, 8)) * (sliding * (hb ? 4 : 13) + (hb ? 0 : (1 - sliding) * TUNE.damp * smooth(15, 50, v))); // and at speed always a little: no fishtail when the wheel is let go
+      const own = sp.slide || 1, free = hb ? .38 : (inp.help ? .1 : .2) * own, over = Math.max(0, Math.abs(beta) - free), sliding = smooth(.05, .25, Math.abs(beta));
+      yawA -= Math.sign(beta) * over * (hb ? 45 : inp.help ? 20 : 9) + (c.yaw - ay / Math.max(v, 8)) * (sliding * (hb ? 4 : 13) + (hb ? 0 : (1 - sliding) * TUNE.damp * (1 - TUNE.loose * Math.abs(c.steer)) * smooth(15, 50, v))); // and at speed always a little: no fishtail when the wheel is let go
       // A held drift: the handbrake starts it, throttle and steering into it (or just the bend itself) keep it, letting go on a straight settles it, dabs of opposite lock trim it and holding that, or lifting off, ends it.
-      if (hb) { if (v > 13 && c.steer * beta > .02) c.drift = Math.sign(beta) * Math.max(Math.abs(c.drift), clamp(Math.abs(beta) * 3, .5, 1)); }
-      else if (c.drift) { const sd = Math.sign(c.drift), q = c.steer * sd, m = Math.min(1, Math.abs(c.drift) + dt * (thr < .3 || off || v < 11 ? -5 : q > .15 ? 4 : q < -.3 ? -2.6 : k * sd * v * v > G * .16 ? .75 - Math.abs(c.drift) : -1.5)); c.drift = m > 0 ? sd * m : 0; yawA = (c.drift * (.42 + .14 * Math.max(0, q)) - beta) * 40 - (c.yaw - ay / v) * 11; }
+      if (hb && v > 13 && c.steer * beta > .02) c.drift = Math.sign(beta) * Math.max(Math.abs(c.drift), clamp(Math.abs(beta) * 6, .6, 1));
+      else if (c.drift && !hb) { const sd = Math.sign(c.drift), q = c.steer * sd, m = Math.min(1, Math.abs(c.drift) + dt * (off || v < 11 ? -5 : thr < .3 ? -1.8 : q > .15 ? 4 : q < -.3 ? -2.6 : k * sd * v * v > G * .16 ? .75 - Math.abs(c.drift) : -1.7)); c.drift = m > 0 ? sd * m : 0; }
+      if (c.drift) yawA = (c.drift * own * (.22 + .2 * thr + .14 * Math.max(0, c.steer * Math.sign(c.drift))) - beta) * 40 - (c.yaw - ay / v) * 11; // the pedal sets the angle: more throttle, more slide
       const roll = smooth(4, 11, v), kin = c.v * Math.tan(c.delta) / (FA + RA); // tyres stop making sense near standstill: roll without slip
       c.yaw = lerp(kin, c.yaw + yawA * dt, roll); c.psi += c.yaw * dt;
       if (v > 1) c.phi += (ay * Math.cos(beta)) / v * dt * roll;
-      c.phi = lerp(c.psi, c.phi, smooth(3, 9, v)); c.v -= fwd * (Math.abs(Ff * Math.sin(c.delta)) * .5 + Math.max(0, ay * Math.sin(beta)) * (c.drift ? .42 : .55)) * dt * roll;
+      c.phi = lerp(c.psi, c.phi, smooth(3, 9, v)); c.v -= fwd * (Math.abs(Ff * Math.sin(c.delta)) * .5 + TUNE.plough * smooth(.75, 1, Math.abs(c.steer)) * smooth(.8, 1, side) /* asking for more than the front tyres have only scrubs speed off */ + Math.max(0, ay * Math.sin(beta)) * (c.drift ? sp.scrub || .42 : .55)) * dt * roll;
       c.alat = lerp(c.v * c.yaw, ay, roll); c.skid = roll * Math.max(0, Math.max(Math.abs(af), Math.abs(ar)) / PEAK - 1.12);
     }
     c.psi = c.phi + clamp(c.psi - c.phi, -.95, .95); c.slip = c.psi - c.phi;
@@ -172,7 +177,7 @@ export function stepCar(c, inp, p, dt) {
   c.phi -= k * ds; c.psi -= k * ds;
   c.phi = clamp(c.phi, -1.35, 1.35); c.psi = clamp(c.psi, -1.6, 1.6);
   const lim = (p.wall || WALL) - .95; c.scrape = false;
-  { const sd = Math.sign(c.d), away = -c.steer * sd; if (!wrecked && away > 0 && c.v > 5 && Math.abs(c.d) > lim - .15 && c.phi * sd > -away * .1 && !(p.wall > WALL && c.phi * sd > .1)) { if (p.wall > WALL) c.v *= 1 - TUNE.rail * (c.phi * sd + away * .1); /* turned by the wall, slowed by the wall */ c.phi = -sd * away * .1; if (c.psi * sd > c.phi * sd) c.psi = c.phi; } } // the rail pushes back even when a crest has the tyres off the ground
+  { const sd = Math.sign(c.d), away = -c.steer * sd; if (!wrecked && away > 0 && c.v > 5 && Math.abs(c.d) > lim - .15 && c.phi * sd > -away * .1 && !(p.wall > WALL && c.phi * sd > .1)) { const hit = p.wall > WALL ? 0 : c.v * Math.sin(c.phi) * sd; if (hit > 0) { c.scrape = true; if (hit > 2.5) c.ev.push(['wall', hit]); } c.v *= 1 - TUNE.rail * (c.phi * sd + away * .1) - clamp(hit * .018, 0, .5); /* turned by the wall, slowed by the wall */ c.phi = -sd * away * .1; swing(c, sd, dt); c.drift = 0; } } // the rail pushes back even when a crest has the tyres off the ground
   if (Math.abs(c.d) > lim) {
     const sd = Math.sign(c.d), hit = c.v * Math.sin(c.phi) * sd; c.d = sd * lim;
     if (hit > 0) {
@@ -180,7 +185,7 @@ export function stepCar(c, inp, p, dt) {
       if (hit > (p.wall > WALL ? 20 : 45)) crash(c, hit, 'Hit the rail head-on'); // short of that a rail costs speed and paint, never the race: missing one bend tops out near 26. A circuit is less forgiving: missing the hairpin altogether is a wreck
       // Glance off: point along the rail, keep any rotation already heading away from it, and let steering away peel the nose off at once.
       const away = Math.max(0, -c.steer * sd); c.phi = -sd * Math.max(Math.min(.12, Math.abs(c.phi) * .25), away * .08);
-      if (c.psi * sd > c.phi * sd) c.psi = c.phi; if (c.yaw * sd > 0) c.yaw = 0;
+      swing(c, sd, dt); if (c.yaw * sd > 0) c.yaw = 0;
       c.v *= 1 - Math.min(.55, hit * .018);
     }
     c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 5 * dt);
@@ -196,22 +201,24 @@ export function stepCar(c, inp, p, dt) {
   c.gy = gy; c.thr = thr; c.brk = reverse ? 0 : brk; c.hand = hb; c.along = (c.v - v0) / dt; c.off = off;
 }
 // Keyboard filter: keys ramp in more gently at speed, but always release and reverse quickly.
-export const TUNE = { slow: 6.5, fast: 4.5, back: 11, centre: 1.4, follow: .35, damp: 36, load: .02, nudge: .4, rail: .45 };
+export const TUNE = { slow: 6.5, fast: 4.5, back: 11, centre: 1.4, follow: .35, fade: 1, damp: 50, loose: .35, load: .014, nudge: .4, rail: .45, plough: 1 }; // follow: share of a bend steered for you, fade: how much of that is gone at the limit of grip
+function swing(c, sd, dt) { const over = (c.psi - c.phi) * sd; if (over > 0) c.psi -= sd * Math.min(over, 4 * dt); } // the rail swings the nose round quickly, not in a single frame
+export const free = (spec, k, v) => TUNE.follow * (1 - TUNE.fade * smooth(.55, 1, Math.abs(k) * v * v / (spec.grip * (1 + v * v * (spec.aero || AERO))))); // the help is generous in a sweeper and thin in a corner that asks for everything: there the driver has to brake
 export function steerTo(c, x, dt) { const rate = Math.abs(x) < Math.abs(c.steer) || x * c.steer < 0 ? TUNE.back : lerp(TUNE.slow, TUNE.fast, smooth(20, 70, Math.abs(c.v))); c.steer += clamp(x - c.steer, -rate * dt, rate * dt); }
 
 // One driver for the rivals, the finish-line autopilot and the tests. A rival passes on: { k: curvature of its own line here, phi: heading of that line, pow: throttle cap };
 // vmax is then its speed for this very metre, and it gets the same steering help as the player.
 export function autopilot(c, p, dt, targetD, vmax = 200, skill = 1, on) {
-  const v = Math.max(c.v, 3), look = c.s + v * .22, grip = c.spec.grip;
-  const kk = on ? on.k - at(p.k, look) * (on.help ? TUNE.follow : 0) : at(p.k, look), ag = grip * (1 + v * v * AERO);
+  const v = Math.max(c.v, 3), look = c.s + v * .22, grip = c.spec.grip, aero = c.spec.aero || AERO, kr = at(p.k, look);
+  const kk = on ? on.k - kr * (on.help ? free(c.spec, kr, v) : 0) : kr, ag = grip * (1 + v * v * aero);
   const aim = clamp((targetD - c.d) * clamp(2.2 / v, .02, .12), -.2, .2) + (on ? on.phi : 0), rate = kk * v + (aim - c.phi) * 2.4;
   c.steer = clamp(untyre(rate * v / ag) + (rate - c.yaw) * 1.1, -1, 1);
   if (on && v < 9) c.steer = lerp(clamp((clamp((targetD - c.d) * .3, -.7, .7) - c.phi) * 3 * (c.v < 0 ? -1 : 1), -1, 1), c.steer, smooth(4, 9, v)); // walking pace: turn the wheel and go round
-  const vt = on ? vmax : Math.min(vmax, curveSpeed(p, c.s, v, grip * .82 * skill)), e = vt - c.v, inp = { thr: on ? vt < .5 ? 0 : clamp(e * .5 + .6, 0, on.pow) : e > 0 ? clamp(e * .5, .1, 1) : 0, brk: e < -1 ? clamp(-e * (on ? .3 : .15), 0, 1) : 0, hand: c.slide };
+  const vt = on ? vmax : Math.min(vmax, curveSpeed(p, c.s, v, grip * .82 * skill, aero)), e = vt - c.v, inp = { thr: on ? vt < .5 ? 0 : clamp(e * .5 + .6, 0, on.pow) : e > 0 ? clamp(e * .5, .1, 1) : 0, brk: e < -1 ? clamp(-e * (on ? .3 : .15), 0, 1) : 0, hand: c.slide };
   stepCar(c, on?.help ? assist(c, inp, p, dt) : inp, p, dt);
 }
 // Steering help for keyboard players: follows part of the curve, settles on straights, nudges off the walls. Pedals are never touched unless autoBrake is on.
-export const tooFast = (c, p) => c.v - curveSpeed(p, c.s, c.v, c.spec.grip * .82);
+export const tooFast = (c, p) => c.v - curveSpeed(p, c.s, c.v, c.spec.grip * .82, c.spec.aero);
 export function brakeHelp(c, inp, p) {
   if (c.v < 12 || c.crash > 0 || inp.hand) return inp;
   const over = tooFast(c, p);
@@ -222,8 +229,8 @@ export function assist(c, inp, p, dt, autoBrake) {
   if (autoBrake) brakeHelp(c, inp, p);
   if (c.v < 12 || c.crash > 0 || inp.hand) return inp;
   const e = c.air ? 0 : clamp(TUNE.centre * dt, 0, 1); if (Math.abs(c.steer) < .15) { c.phi -= c.phi * e; c.psi -= c.psi * e; }
-  const edge = Math.abs(c.d) - 6, out = c.phi * Math.sign(c.d); if (edge > 0 && out > 0 && !c.air) { const f = Math.sign(c.d) * Math.min(out, Math.min(edge * 1.1, p.wall > WALL ? TUNE.nudge * c.spec.grip / c.v : 99) * dt) /* on a circuit's wide run-off this has to be limited, or it takes hairpins flat out */; c.phi -= f; c.psi -= f; }
-  if (!c.air) { inp.help = true; const f = TUNE.follow * at(p.k, c.s) * c.v * dt; c.phi += f; c.psi += f; }
+  const edge = Math.abs(c.d) - 6, out = c.phi * Math.sign(c.d); if (edge > 0 && out > 0 && !c.air) { const f = Math.sign(c.d) * Math.min(out, Math.min(edge * 1.1, TUNE.nudge * c.spec.grip / c.v) * dt) /* a hand on the wheel, not a rail: unlimited, it took hairpins flat out */; c.phi -= f; c.psi -= f; }
+  if (!c.air) { inp.help = true; const k = at(p.k, c.s), f = free(c.spec, k, c.v) * k * c.v * dt; c.phi += f; c.psi += f; }
   return inp;
 }
 // Racing line: wide on the way in, across the apex, wide on the way out.
@@ -252,12 +259,13 @@ export function collide(a, b) {
 }
 
 const G = (...a) => a;
+// How each one behaves: tail = rear grip compared with the front, rear = share of the drive that goes there, shift = how much its weight moves, slide = how far it likes to hang out, scrub = speed a slide costs.
 export const CARS = [
-  { id: 'halcyon', name: 'HALCYON V10', tag: 'Mid-engine wedge. Fastest flat out.', accel: 9.4, vmax: 93, grip: 18.6, brake: 17, gears: G(23, 36, 50, 65, 80, 97), color: 0xd81e12, hp: 590, voice: 5 },
-  { id: 'solenne', name: 'SOLENNE GT', tag: 'Front-engine grand tourer. Huge torque, wide slides.', accel: 10.4, vmax: 88, grip: 17.4, brake: 16, gears: G(24, 38, 53, 69, 93), color: 0x0f3f8f, hp: 540, voice: 4 },
-  { id: 'ibex', name: 'IBEX SIX', tag: 'Short, light and planted. Owns the mountains.', accel: 9.0, vmax: 84, grip: 20.4, brake: 18.5, gears: G(20, 32, 45, 58, 72, 88), color: 0xf2b705, hp: 410, voice: 3 },
-  { id: 'corvid', name: 'CORVID R', tag: 'Boxy little rally coupe. Slowest here, and the easiest to love.', accel: 8.4, vmax: 78, grip: 19.2, brake: 17.5, gears: G(19, 30, 42, 54, 67, 82), color: 0xe4e6e8, hp: 300, voice: 2 },
-  { id: 'aurelian', name: 'AURELIAN LM', tag: 'Long-tail hypercar. Everything, all at once.', accel: 11.2, vmax: 98, grip: 20.8, brake: 19, gears: G(26, 40, 55, 71, 87, 103), color: 0x0c5b3c, hp: 820, voice: 6 },
+  { id: 'halcyon', name: 'HALCYON V10', tag: 'Mid-engine wedge. Fastest flat out.', accel: 9.4, vmax: 93, grip: 15.8, brake: 15.8, tail: 1.07, shift: 1.2, gears: G(23, 36, 50, 65, 80, 97), color: 0xd81e12, hp: 590, voice: 5 },
+  { id: 'solenne', name: 'SOLENNE GT', tag: 'Front-engine grand tourer. Huge torque, wide slides.', accel: 10.4, vmax: 88, grip: 15, brake: 15, tail: 1.04, slide: 1.2, scrub: .36, gears: G(24, 38, 53, 69, 93), color: 0x0f3f8f, hp: 540, voice: 4 },
+  { id: 'ibex', name: 'IBEX SIX', tag: 'Short, light and planted. Owns the mountains.', accel: 9.0, vmax: 84, grip: 17.2, brake: 17.2, tail: 1.13, shift: .8, slide: .9, gears: G(20, 32, 45, 58, 72, 88), color: 0xf2b705, hp: 410, voice: 3 },
+  { id: 'corvid', name: 'CORVID R', tag: 'Boxy little rally coupe. Slowest here, and the easiest to love.', accel: 8.4, vmax: 78, grip: 16.2, brake: 16.2, tail: 1.09, rear: .5, slide: 1.05, scrub: .34, gears: G(19, 30, 42, 54, 67, 82), color: 0xe4e6e8, hp: 300, voice: 2 },
+  { id: 'aurelian', name: 'AURELIAN LM', tag: 'Long-tail hypercar. Everything, all at once.', accel: 11.2, vmax: 98, grip: 16.6, brake: 17.4, tail: 1.12, aero: 9.5e-5, slide: .85, gears: G(26, 40, 55, 71, 87, 103), color: 0x0c5b3c, hp: 820, voice: 6 },
 ];
 export const STAGES = [
   { id: 'coast', name: 'SALTWIND COAST', tag: 'Cliffside highway at golden hour', seed: 41, length: 8600, R: [165, 460], straight: [50, 280], base: 42, climb: 26, hills: [13, 4.5] },
