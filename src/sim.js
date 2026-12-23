@@ -181,14 +181,16 @@ export function stepCar(c, inp, p, dt) {
 export const TUNE = { slow: 6.5, fast: 4.5, back: 11, centre: 1.4, follow: .35, damp: 36, load: .02 };
 export function steerTo(c, x, dt) { const rate = Math.abs(x) < Math.abs(c.steer) || x * c.steer < 0 ? TUNE.back : lerp(TUNE.slow, TUNE.fast, smooth(20, 70, Math.abs(c.v))); c.steer += clamp(x - c.steer, -rate * dt, rate * dt); }
 
-// One driver for the rivals, the finish-line autopilot and the tests.
-export function autopilot(c, p, dt, targetD, vmax = 200, skill = 1) {
+// One driver for the rivals, the finish-line autopilot and the tests. A rival passes on: { k: curvature of its own line here, phi: heading of that line, pow: throttle cap };
+// vmax is then its speed for this very metre, and it gets the same steering help as the player.
+export function autopilot(c, p, dt, targetD, vmax = 200, skill = 1, on) {
   const v = Math.max(c.v, 3), look = c.s + v * .22, grip = c.spec.grip;
-  const kk = at(p.k, look), ag = grip * (1 + v * v * (c.spec.aero || AERO));
-  const aim = clamp((targetD - c.d) * clamp(2.2 / v, .02, .12), -.2, .2), rate = kk * v + (aim - c.phi) * 2.4;
+  const kk = on ? on.k - at(p.k, look) * (on.help ? TUNE.follow : 0) : at(p.k, look), ag = grip * (1 + v * v * (c.spec.aero || AERO));
+  const aim = clamp((targetD - c.d) * clamp(2.2 / v, .02, .12), -.2, .2) + (on ? on.phi : 0), rate = kk * v + (aim - c.phi) * 2.4;
   c.steer = clamp(untyre(rate * v / ag) + (rate - c.yaw) * 1.1, -1, 1);
-  const vt = Math.min(vmax, curveSpeed(p, c.s, v, grip * .82 * skill, c.spec.aero, c.spec.stop)), e = vt - c.v;
-  stepCar(c, { thr: e > 0 ? clamp(e * .5, .1, 1) : 0, brk: e < -1 ? clamp(-e * .15, 0, 1) : 0, hand: c.slide }, p, dt);
+  if (on && v < 9) c.steer = lerp(clamp((clamp((targetD - c.d) * .3, -.7, .7) - c.phi) * 3 * (c.v < 0 ? -1 : 1), -1, 1), c.steer, smooth(4, 9, v)); // walking pace: turn the wheel and go round
+  const vt = on ? vmax : Math.min(vmax, curveSpeed(p, c.s, v, grip * .82 * skill, c.spec.aero, c.spec.stop)), e = vt - c.v, inp = { thr: on ? vt < .5 ? 0 : clamp(e * .5 + .6, 0, on.pow) : e > 0 ? clamp(e * .5, .1, 1) : 0, brk: e < -1 ? clamp(-e * (on ? .3 : .15), 0, 1) : 0, hand: c.slide };
+  stepCar(c, on?.help ? assist(c, inp, p, dt) : inp, p, dt);
 }
 // Steering help for keyboard players: follows part of the curve, settles on straights, nudges off the walls. Pedals are never touched unless autoBrake is on.
 export const tooFast = (c, p) => c.v - curveSpeed(p, c.s, c.v, c.spec.grip * .82, c.spec.aero, c.spec.stop);
@@ -208,9 +210,6 @@ export function assist(c, inp, p, dt, autoBrake) {
 }
 // Racing line: wide on the way in, across the apex, wide on the way out.
 export const line = (p, s) => clamp(at(p.k, s + 15) * 1100 - (at(p.k, s + 110) + at(p.k, s - 70)) * 450, -3.4, 3.4);
-// How hard a rival drives (e: about .3 crawling, 1 flat out). For most of the road a slow loop learns the player's pace (r.form) and keeps the pack together;
-// over the last third the loop lets go (only a little on Easy), so whoever drives that part better than they drove before wins it. The level sets how fast that last part can be.
-export function effort(r, gap, done, lv, dt) { const late = smooth(.6, .75, done), free = late * clamp(.6 + lv * .4, .2, 1), best = .89 + lv * (lv < 0 ? .25 : .17), pace = lerp(r.form, Math.min(best, (r.form + best) / 2), late), e = clamp(pace - gap / lerp(420, 3000, free), 0, 1.35); if (gap > -150) r.form = clamp(r.form + (e - r.form) * (1 - late) * dt / 12, .2, 1.2); return e; }
 // Speed at which a car with this gap in front can still slow to the leader's speed without drama.
 export const follow = (gap, lead, brake = 5.5) => gap < 3 ? lead * .8 : Math.sqrt(lead * lead + 2 * brake * (gap - 3));
 export const vs = o => o.dir ? o.v * o.dir : o.v * Math.cos(o.phi || 0);
