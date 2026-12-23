@@ -70,7 +70,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     for (const e of K.EVENTS) if (e.n) { const mine = 'aurelian', f = R.field(e, { car: K.carById(mine), up: {}, wet: .9, paint: 1, path: pathOf(e.st), seed: 5 }); assert.equal(f.length, e.n); assert.equal(new Set(f.map(r => r.name)).size, e.n);
       for (const r of f) { assert.deepEqual(r.spec, K.tuned(CARS[K.carById(r.spec.id)], r.up, .9)); assert(Object.values(r.up).every(l => l <= K.MAXUP)); const q = K.rating(r.spec.id, r.up), want = e.need + Math.max(0, K.rating(mine) - e.need) * .35; if (!e.boss) assert(Math.abs(q - want) < .8, `${e.name}: ${r.name} brings ${q.toFixed(1)} for ${want.toFixed(1)}`); } }
     const a = race(quick(4, 1), { seed: 9 }), b = race(quick(4, 1), { seed: 9 }); assert(a.time === b.time && a.gaps.join() === b.gaps.join(), 'the same seed must give the same race'); }
-  const easy = show('beginner, easy', [0, 4, 5].map((st, i) => race(quick(st, 0), { skill: 'casual', car: GAR[i], seed: i + 1 })));
+  const easy = show('beginner, easy', [0, 4, 5, 2, 7, 8, 1, 3].map((st, i) => race(quick(st, 0), { skill: 'casual', car: GAR[i % 4], seed: i + 1 })));
   const normal = show('good driver, normal', [0, 1, 3, 4, 7, 11].map((st, i) => race(quick(st, 1), { skill: 'good', car: GAR[i % 4], seed: i + 1 })));
   const hard = show('good driver, hard', [1, 4].map((st, i) => race(quick(st, 2), { skill: 'good', car: GAR[i], seed: i + 1 })));
   const ring = show('circuit, good', [24].map(st => race(quick(st, .8), { skill: 'good', seed: 1 }))), sloppy = show('circuit, sloppy, nine cars', [race(quick(25, 1, { n: 9 }), { skill: 'casual', seed: 2 })]);
