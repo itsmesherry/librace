@@ -104,7 +104,7 @@ export function curveSpeed(p, s, v, grip, aero = AERO) {
 
 export const IDLE = .13;
 export function newCar(spec, s, d) {
-  return { spec, s, d, v: 0, psi: 0, phi: 0, steer: 0, delta: 0, skid: 0, yaw: 0, gear: 1, rpm: IDLE, shift: 0, y: null, vy: 0, air: false, alat: 0, along: 0, slip: 0, crash: 0, spin: 0, auto: true, L: spec.L || 4.5, W: 1.9, ev: [], thr: 0, brk: 0, bp: 0, wt: 0, abs: 0, drift: 0 };
+  return { spec, s, d, v: 0, psi: 0, phi: 0, steer: 0, delta: 0, skid: 0, yaw: 0, gear: 1, rpm: IDLE, shift: 0, y: null, vy: 0, air: false, alat: 0, along: 0, slip: 0, crash: 0, spin: 0, auto: true, L: spec.L || 4.5, W: 1.9, ev: [], thr: 0, brk: 0, bp: 0, wt: 0, abs: 0, use: 0, drift: 0 };
 }
 export function crash(c, power, why) { if (c.crash > 0 || c.safe > 0) return; c.why = why; c.crash = 2.6; c.spin = (c.d > 0 ? 1 : -1) * (5 + power * .1); c.vy = 4 + power * .06; c.air = true; c.ev.push(['crash', power]); }
 const foot = (x, to, dt) => x + clamp(to - x, -16 * dt, 9 * dt); // pedals have travel: a key is all or nothing, a foot takes a tenth of a second, so the weight moves instead of jumping
@@ -143,7 +143,7 @@ export function stepCar(c, inp, p, dt) {
   a -= cd * c.v * av;
   const nv = c.v + a * dt;
   c.v = !thr && !reverse && Math.sign(nv) !== Math.sign(c.v) ? 0 : nv;
-  c.abs = c.air ? 0 : smooth(.86, 1.15, Math.hypot(stop, stop && side)); // how hard the anti-lock is working: heard, felt and seen, never steered by
+  c.use = c.air ? 0 : side; c.abs = c.air ? 0 : smooth(.8, 1.05, Math.hypot(stop, stop && side)); // how hard the anti-lock is working: heard, felt and seen, never steered by
   if (!wrecked) {
     const v = Math.abs(c.v), fwd = c.v < 0 ? -1 : 1, beta = c.psi - c.phi;
     const vx = Math.max(v * Math.cos(beta), 1), vy = -v * Math.sin(beta), front = Math.atan((vy + FA * c.yaw) / vx), rear = Math.atan((vy - RA * c.yaw) / vx);
@@ -177,7 +177,7 @@ export function stepCar(c, inp, p, dt) {
   c.phi -= k * ds; c.psi -= k * ds;
   c.phi = clamp(c.phi, -1.35, 1.35); c.psi = clamp(c.psi, -1.6, 1.6);
   const lim = (p.wall || WALL) - .95; c.scrape = false;
-  { const sd = Math.sign(c.d), away = -c.steer * sd; if (!wrecked && away > 0 && c.v > 5 && Math.abs(c.d) > lim - .15 && c.phi * sd > -away * .1 && !(p.wall > WALL && c.phi * sd > .1)) { const hit = p.wall > WALL ? 0 : c.v * Math.sin(c.phi) * sd; if (hit > 0) { c.scrape = true; if (hit > 2.5) c.ev.push(['wall', hit]); } c.v *= 1 - TUNE.rail * (c.phi * sd + away * .1) - clamp(hit * .018, 0, .5); /* turned by the wall, slowed by the wall */ c.phi = -sd * away * .1; swing(c, sd, dt); c.drift = 0; } } // the rail pushes back even when a crest has the tyres off the ground
+  { const sd = Math.sign(c.d), away = -c.steer * sd; if (!wrecked && away > 0 && c.v > 5 && Math.abs(c.d) > lim - .15 && c.phi * sd > -away * .12 && !(p.wall > WALL && c.phi * sd > .1)) { const hit = p.wall > WALL ? 0 : c.v * Math.sin(c.phi) * sd; if (hit > 0) { c.scrape = true; if (hit > 2.5) c.ev.push(['wall', hit]); } c.v *= 1 - TUNE.rail * (c.phi * sd + away * .12) - clamp(hit * .025, 0, .5); /* turned by the wall, slowed by the wall */ c.phi = -sd * away * .12; swing(c, sd, dt); c.drift = 0; } } // the rail pushes back even when a crest has the tyres off the ground
   if (Math.abs(c.d) > lim) {
     const sd = Math.sign(c.d), hit = c.v * Math.sin(c.phi) * sd; c.d = sd * lim;
     if (hit > 0) {
@@ -186,7 +186,7 @@ export function stepCar(c, inp, p, dt) {
       // Glance off: point along the rail, keep any rotation already heading away from it, and let steering away peel the nose off at once.
       const away = Math.max(0, -c.steer * sd); c.phi = -sd * Math.max(Math.min(.12, Math.abs(c.phi) * .25), away * .08);
       swing(c, sd, dt); if (c.yaw * sd > 0) c.yaw = 0;
-      c.v *= 1 - Math.min(.55, hit * .018);
+      c.v *= 1 - Math.min(.55, hit * .025);
     }
     c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 5 * dt);
   }
@@ -201,9 +201,9 @@ export function stepCar(c, inp, p, dt) {
   c.gy = gy; c.thr = thr; c.brk = reverse ? 0 : brk; c.hand = hb; c.along = (c.v - v0) / dt; c.off = off;
 }
 // Keyboard filter: keys ramp in more gently at speed, but always release and reverse quickly.
-export const TUNE = { slow: 6.5, fast: 4.5, back: 11, centre: 1.4, follow: .35, fade: 1, damp: 50, loose: .35, load: .014, nudge: .4, rail: .45, plough: 1 }; // follow: share of a bend steered for you, fade: how much of that is gone at the limit of grip
+export const TUNE = { slow: 6.5, fast: 4.5, back: 11, centre: 1.4, follow: .35, fade: 1, damp: 50, loose: .35, load: .014, nudge: .3, rail: .45, plough: 1 }; // follow: share of a bend steered for you, fade: how much of that is gone at the limit of grip
 function swing(c, sd, dt) { const over = (c.psi - c.phi) * sd; if (over > 0) c.psi -= sd * Math.min(over, 4 * dt); } // the rail swings the nose round quickly, not in a single frame
-export const free = (spec, k, v) => TUNE.follow * (1 - TUNE.fade * smooth(.55, 1, Math.abs(k) * v * v / (spec.grip * (1 + v * v * (spec.aero || AERO))))); // the help is generous in a sweeper and thin in a corner that asks for everything: there the driver has to brake
+export const free = (spec, k, v) => TUNE.follow * (1 - TUNE.fade * smooth(.7, 1.05, Math.abs(k) * v * v / (spec.grip * (1 + v * v * (spec.aero || AERO))))); // the help is generous in a sweeper and thin in a corner that asks for everything: there the driver has to brake
 export function steerTo(c, x, dt) { const rate = Math.abs(x) < Math.abs(c.steer) || x * c.steer < 0 ? TUNE.back : lerp(TUNE.slow, TUNE.fast, smooth(20, 70, Math.abs(c.v))); c.steer += clamp(x - c.steer, -rate * dt, rate * dt); }
 
 // One driver for the rivals, the finish-line autopilot and the tests. A rival passes on: { k: curvature of its own line here, phi: heading of that line, pow: throttle cap };

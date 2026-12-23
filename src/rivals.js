@@ -44,7 +44,7 @@ export function field(rule, ctx) {
     r.sk = skillOf(rule) - (rule.n > 1 ? form[i] / (rule.n - 1) * .16 : 0) + lack * .12; r.off += rand() * .25 + (1 - clamp(r.sk, 0, 1)) * .4; r.launch = rand() < .25 + r.sk * .5 ? 1.3 : 0; r.duel = rule.n === 1; r.two = rule.traffic === 1; r.ease = rule.type === 'hunt' ? 0 : 1; r.sk = clamp(r.sk, -.4, 1.15); r.wits = clamp(r.sk - .2, -.6, 1); /* how well they read traffic: behind how well they drive */ r.ln = study(ctx.path, r, r.sk); return r;
   });
 }
-const skillOf = rule => ({ hunt: -.3, duel: .2, cup: -.06 }[rule.type] ?? 0) + rule.level * .25 - (rule.st >= 24 ? -.27 : .24); // no traffic to hide behind on the circuit
+const skillOf = rule => ({ hunt: -.3, duel: .2, cup: -.06 }[rule.type] ?? 0) + rule.level * .25 - (rule.st >= 24 ? -.27 : .27); // no traffic to hide behind on the circuit
 
 const LANES = [null, -EDGE, -5.3, -3.6, -1.8, 0, 1.8, 3.6, 5.3, EDGE], wide = (a, b) => (a.W + b.W) / 2 + .25;
 const hold = (gap, lead, brake) => Math.max(0, gap < 3 ? lead - 1 : lead + Math.sqrt(2 * brake * (gap - 3))); // the most speed that can still be matched to the car in front

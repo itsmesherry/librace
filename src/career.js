@@ -55,9 +55,9 @@ export const TYPES = {
 export const STYLE = [6000, 14000, 25000], POINTS = [10, 7, 5, 3, 2, 1], GATES = [.16, .34, .52, .72, .93]; // gates: how far along the road
 // What a medal needs: seconds for trials, points for style, summed m/s for speed gates, places otherwise. Index 0 bronze .. 2 gold.
 export function targets(ev) {
-  if (ev.type === 'trial') return [1.03, .96, .915].map(k => Math.round(PAR[ev.st] * k * (1 - ev.need * .035) * (ev.st >= 24 ? .83 : 1)));
+  if (ev.type === 'trial') return [1.04, .985, .955].map(k => Math.round(PAR[ev.st] * k * (1 - ev.need * .035) * (ev.st >= 24 ? .97 : 1)));
   if (ev.type === 'style') return STYLE.map(v => Math.round(v * (ev.k || 1) / 500) * 500);
-  if (ev.type === 'speed') return [.9, .955, 1].map(k => Math.round((78 + ev.need * 4.6) * GATES.length * k)); // of a field car's top speed
+  if (ev.type === 'speed') return [.86, .92, .965].map(k => Math.round((78 + ev.need * 4.6) * GATES.length * k)); // of a field car's top speed
   return ev.type === 'duel' ? [0, 0, 1] : [3, 2, 1];
 }
 export function judge(ev, r) { // r: { place, time, score, gates, out } -> 0 none .. 3 gold. A cup is judged on its final table.
