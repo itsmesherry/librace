@@ -34,7 +34,7 @@ export const MOODS = {
     { name: 'Moonlight', ...NIGHT, hemi: [0x5468a0, 0x2e3038, 1.25], fog: 0x141c30, fogD: .0006, cloud: .4 }],
   pass: [{ name: 'Clear morning' },
     { name: 'Snowfall', photo: ['snow_field', .46, [.96, 1, 1.06]], elev: .6, sun: 0xdfe8f4, sunI: 1.3, hemi: [0xc2cedc, 0x9aa2ac, 2.3], fog: 0xb0bcc8, fogD: .0021, top: 0x7e8c9a, mid: 0xa2aebb, glow: 0xb4c0cc, cloud: 1.2, tint: [.98, 1, 1.03], haze: .85, rays: 0, wet: .5, snow: 1, grip: .88, env: .9 },
-    { name: 'Alpenglow', photo: ['qwantani_dusk_2', .13, [1.4, .85, .95]], elev: .17, sun: 0xff9466, sunI: 4.4, hemi: [0xa9b0dc, 0x5e5a6a, 1.5], fog: 0xc79aa6, fogD: .0005, top: 0x27407f, mid: 0xb07f9e, glow: 0xff9a5e, cloud: .5, haze: .4, rays: .9 },
+    { name: 'Alpenglow', photo: ['qwantani_dusk_2', .13, [1.4, .85, .95]], elev: .17, sun: 0xff9466, sunI: 4.4, hemi: [0xa9b0dc, 0x5e5a6a, 1.5], fog: 0xc79aa6, fogD: .0005, top: 0x27407f, mid: 0xb07f9e, glow: 0xff9a5e, cloud: .5, haze: .4, rays: .9, exposure: 1.01 },
     { name: 'Starlight', ...NIGHT, hemi: [0x5a70a8, 0x343840, 1.35], fog: 0x121b2e, fogD: .0007, cloud: .2, haze: .3 }],
   city: [{ name: 'Midnight rain' },
     { name: 'Clear night', wet: 0, rain: 0, grip: 1, fog: 0x12151d, fogD: .0009, cloud: .1, haze: .35, env: 1.3 },
@@ -413,7 +413,7 @@ export function buildWorld(st, p, oneWay, mood = 0) {
   const std = o => own(new THREE.MeshStandardMaterial(o));
   const wet = T.wet > .3, rough = wet ? own(canvas(512, 512, (x, w, h) => { const im = x.createImageData(w, h); for (let i = 0; i < w * h; i++) { const q = clamp(60 + 330 * (fbm((i % w) / 60, (i / w | 0) / 60, 4) - .3), 25, 190); im.data.set([q, q, q, 255], i * 4); } x.putImageData(im, 0, 0); }, { data: true })) : null;
   if (rough) rough.wrapS = rough.wrapT = THREE.MirroredRepeatWrapping; // the puddles don't tile, so mirror them: no seam every 20 m
-  const roadM = std({ map: own(roadTexture(st, R, oneWay, T.snow)), roughness: wet ? 1 : .88, roughnessMap: rough, envMapIntensity: wet ? (T.night ? 1.6 : T.snow ? .7 : 1.1) : 1 }); if (wet && !city && !T.snow) roadM.color.setScalar(.68); relief(roadM, 'road' + wet, { tarT }, false, `#include <map_fragment>
+  const roadM = std({ map: own(roadTexture(st, R, oneWay, T.snow)), roughness: wet ? 1 : T.night ? .88 : .6, roughnessMap: rough, envMapIntensity: wet ? (T.night ? 1.6 : T.snow ? .7 : 1.1) : T.night ? 1 : .55 }); if (wet && !city && !T.snow) roadM.color.setScalar(.68); else if (!wet && !T.night) roadM.color.setScalar(.7); relief(roadM, 'road' + wet, { tarT }, false, `#include <map_fragment>
  vec2 aU=vMapUv*vec2(6.,7.2); vec3 aT=texture2D(tarT,aU).rgb; float aM=texture2D(tarT,vMapUv*vec2(1.3,1.1)).r; float aL=texture2D(tarT,vW*.021).r; diffuseColor.rgb*=(.3+1.4*aT.r)*(.55+.9*aM)*(.62+.76*aL);`, `normal=bump(normal,(aT.gb-.5)*${wet ? '.35' : '1.5'},aU,-vViewPosition);`);
   ribbon([[-ROAD, 0], [-4, 0], [0, 0], [4, 0], [ROAD, 0]], roadM, 0, n - 1, { us: [0, .5 - 4 / 16.8, .5, .5 + 4 / 16.8, 1] });
   const skip = i => tun[i];

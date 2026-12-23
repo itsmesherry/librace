@@ -127,7 +127,7 @@ export function makeCar(type, color, traffic, finish = 'gloss') {
   const F = FINISH[finish] || FINISH.gloss, live = !traffic && type !== 'cop' && { fin: { value: new THREE.Vector3(...F) }, wear: { value: new THREE.Vector2() } };
   const T = live ? trimLive : trimMat, S = shell(type, traffic || type === 'cop'), rolling = !!TIPS[type], g = new THREE.Group(), body = new THREE.Group(), wheels = []; g.add(body); g.rotation.order = 'YXZ';
   if (type === 'cop') color = 0xffffff;
-  const paint = pbr(live ? new THREE.MeshPhysicalMaterial({ color, ...F[3] }) : std(color, finish === 'matte' ? .62 : .09, finish === 'metallic' ? .6 : .35), false, live), tail = glow(tailBase.clone());
+  const paint = pbr(live ? new THREE.MeshPhysicalMaterial({ color, envMapIntensity: .72, ...F[3] }) : std(color, finish === 'matte' ? .62 : .09, finish === 'metallic' ? .6 : .35), false, live), tail = glow(tailBase.clone());
   const mats = { ...M, drl: M.lamp, lens: live ? lensLive : lensMat, tlens: tlensMat, trim: T, ...(live && { glass: glassLive }), paint, tail, red: std(0x500000, .3, 0, { emissive: 0xff0010, emissiveIntensity: 0 }), blue: std(0x000050, .3, 0, { emissive: 0x0030ff, emissiveIntensity: 0 }) };
   T.shadowSide = paint.shadowSide = mats.glass.shadowSide = THREE.DoubleSide; /* the shell is open underneath: one-sided, the sun shone through it */
   for (const k in S.parts) { const m = new THREE.Mesh(S.parts[k], mats[k]); m.castShadow = k === 'paint' || k === 'trim' || k === 'glass'; m.receiveShadow = k === 'paint' || k === 'trim'; body.add(m); }
