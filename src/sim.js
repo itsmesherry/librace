@@ -29,6 +29,8 @@ export function buildPath(st) {
   const R = rng(st.seed), n = Math.ceil(st.length / STEP) + 1;
   const h = new Float64Array(n), k = new Float64Array(n), x = new Float64Array(n), y = new Float64Array(n), z = new Float64Array(n), bank = new Float64Array(n);
   let i = 1, cur = 0, straight = 200;
+  const bend = (to, rad, after) => { for (let e = Math.min(n, i + Math.round(straight / STEP)); i < e; i++) h[i] = cur; const dh = to - cur, m = Math.max(4, Math.round(1.5 * Math.abs(dh) * rad / STEP)); for (let j = 1; j <= m && i < n; j++, i++) h[i] = cur + dh * smooth(0, 1, j / m); cur = to; straight = after; };
+  if (st.plan) { for (const [deg, rad, after] of st.plan) bend(deg * Math.PI / 180, rad, after); while (i < n) h[i++] = cur; } // a road drawn by hand: [heading in degrees, 0 = north, tightest radius on the way there, straight after it]
   while (i < n) {
     for (let e = Math.min(n, i + Math.round(straight / STEP)); i < e; i++) h[i] = cur;
     // Heading stays within +-55 deg of north, so the road can never cross itself.
@@ -42,7 +44,8 @@ export function buildPath(st) {
     const s = i * STEP, u = st.rev ? st.length - s : s;
     if (i) { const a = (h[i] + h[i - 1]) / 2; x[i] = x[i - 1] + Math.sin(a) * STEP; z[i] = z[i - 1] - Math.cos(a) * STEP; }
     k[i] = (h[Math.min(n - 1, i + 1)] - h[Math.max(0, i - 1)]) / (2 * STEP);
-    y[i] = st.base + st.climb * Math.sin(Math.PI * s / st.length) ** 2 + st.hills[0] * (noise(u / 420, st.seed) - .5) * 2 + st.hills[1] * (noise(u / 130, st.seed + 9) - .5) * 2 * smooth(0, 300, s);
+    if (st.rise) { let q = 1; while (q < st.rise.length - 1 && st.rise[q][0] < u) q++; const [s0, y0] = st.rise[q - 1], [s1, y1] = st.rise[q]; y[i] = lerp(y0, y1, smooth(s0, s1, u)) + st.hills[0] * (noise(u / 420, st.seed) - .5) * 2 + st.hills[1] * (noise(u / 130, st.seed + 9) - .5) * 2 * smooth(0, 300, u) * smooth(0, 300, st.length - u); } // heights by hand: [metres along, metres up]
+    else y[i] = st.base + st.climb * Math.sin(Math.PI * s / st.length) ** 2 + st.hills[0] * (noise(u / 420, st.seed) - .5) * 2 + st.hills[1] * (noise(u / 130, st.seed + 9) - .5) * 2 * smooth(0, 300, s);
   }
   for (i = 0; i < n; i++) { let a = 0, c = 0; for (let j = -4; j <= 4; j++) if (k[i + j] !== undefined) { a += k[i + j]; c++; } bank[i] = clamp(a / c * 7, -.09, .09); }
   return { n, h, k, x, y, z, bank, length: (n - 1) * STEP, finish: (n - 1) * STEP - 350 };
@@ -170,7 +173,7 @@ export function stepCar(c, inp, p, dt) {
   // vertical
   const gy = height(p, c.s, c.d); if (c.y === null) c.y = gy;
   c.vy -= 12 * dt; const ny = c.y + c.vy * dt;
-  if (ny <= gy + .004) {
+  if (ny <= gy + .001) {
     const gv = clamp((gy - (c.gy ?? gy)) / dt, -30, 30), land = gv - c.vy;
     if (c.air && land > 1.5) c.ev.push(['land', land]);
     c.air = false; c.y = gy; c.vy = wrecked && land > 2 ? gv + land * .35 : gv;
@@ -253,10 +256,19 @@ export const STAGES = [
   { id: 'pass', name: 'GLASSWATER DESCENT', tag: 'Fast valley sweepers under the glacier', seed: 905, length: 8400, R: [190, 520], straight: [60, 320], base: 60, climb: 120, hills: [13, 5] },
   { id: 'city', name: 'HARBOR LOOP', tag: 'Tight ramps and dockside lights', seed: 377, length: 7200, R: [150, 420], straight: [50, 260], base: 20, climb: 0, hills: [9, 5] },
   { id: 'mesa', name: 'SUNFALL CANYON', tag: 'Blind crests through a narrow gorge', seed: 541, length: 7400, R: [140, 380], straight: [40, 240], base: 60, climb: 70, hills: [15, 6] },
-  { id: 'pass', name: 'TIMBERLINE', tag: 'Fast logging road under giant firs', seed: 1203, length: 8200, R: [150, 520], straight: [40, 260], base: 60, climb: 60, hills: [14, 5] },
-  { id: 'mesa', name: 'WHITE BASIN', tag: 'Flat out across the salt', seed: 88, length: 11000, R: [420, 1100], straight: [300, 900], base: 40, climb: 0, hills: [5, 2] },
-  { id: 'city', name: 'VIADUCT NINE', tag: 'Stacked expressway above the old town', seed: 1471, length: 8000, R: [130, 460], straight: [60, 320], base: 30, climb: 20, hills: [12, 5] },
-  { id: 'coast', name: 'THE CORNICHE', tag: 'Terraced bends high over the bay', seed: 2077, length: 7800, R: [105, 300], straight: [30, 180], base: 60, climb: 90, hills: [14, 5] },
+  // The next four are drawn by hand. id = the family (sound, dirt, weather rules), look = the place. plan, rise: see buildPath.
+  { /* the crest at 2130 m throws a car into the air for 1 to 1.5 s, both ways: event 5.3 asks for it */ id: 'pass', look: 'timber', name: 'TIMBERLINE', tag: 'Fast logging road under giant firs', seed: 1203, length: 8200, base: 60, climb: 0, hills: [5, 3],
+    plan: [[34, 460, 40], [-26, 380, 60], [6, 260, 10], [-22, 150, 0], [14, 140, 0], [-20, 140, 0], [8, 170, 300], [46, 320, 40], [-42, 400, 140], [-4, 240, 300], [-32, 200, 0], [22, 135, 20], [-14, 150, 0], [20, 150, 120], [-46, 440, 60], [18, 220, 30], [-6, 170, 0], [26, 150, 260], [-40, 190, 40], [20, 330, 420]],
+    rise: [[0, 62], [900, 92], [1700, 82], [2020, 100], [2130, 97], [2200, 88], [2500, 112], [3350, 98], [4300, 128], [5300, 98], [6200, 120], [7100, 92], [8200, 98]] },
+  { id: 'mesa', look: 'salt', name: 'WHITE BASIN', tag: 'Flat out across the salt', seed: 88, length: 11000, base: 40, climb: 0, hills: [1.2, .5],
+    plan: [[14, 1000, 520], [-10, 800, 320], [28, 650, 240], [-48, 250, 700], [-20, 700, 240], [8, 380, 60], [-20, 230, 20], [10, 220, 680], [32, 600, 200], [-24, 700, 560], [50, 235, 460], [24, 600, 700]],
+    rise: [[0, 40], [2600, 40], [3000, 44.5], [3400, 40], [7000, 40], [7400, 46], [7800, 40], [11000, 40]] },
+  { id: 'city', look: 'via', name: 'VIADUCT NINE', tag: 'Stacked expressway above the old town', seed: 1471, length: 8000, base: 30, climb: 0, hills: [1.5, 1],
+    plan: [[-28, 300, 90], [32, 260, 40], [-10, 180, 220], [44, 150, 60], [-40, 145, 120], [-12, 240, 60], [-36, 160, 0], [10, 130, 0], [-24, 150, 440], [-6, 500, 460], [46, 190, 80], [-20, 200, 40], [28, 130, 0], [-14, 140, 0], [16, 160, 280], [-46, 340, 60], [20, 130, 140], [-30, 260, 40], [14, 150, 220], [-18, 200, 30], [30, 170, 60], [6, 220, 560]],
+    rise: [[0, 34], [700, 46], [1250, 31], [1850, 52], [2450, 37], [3100, 58], [3900, 60], [4500, 35], [5100, 50], [5700, 40], [6300, 57], [7000, 36], [8000, 42]] },
+  { id: 'coast', look: 'corniche', name: 'THE CORNICHE', tag: 'Terraced bends high over the bay', seed: 2077, length: 7800, base: 60, climb: 0, hills: [3, 2],
+    plan: [[-30, 220, 70], [36, 150, 40], [-20, 120, 60], [44, 170, 150], [-52, 108, 90], [-14, 160, 0], [-40, 140, 60], [26, 260, 200], [-8, 120, 20], [40, 115, 60], [-30, 180, 120], [52, 105, 110], [10, 170, 30], [36, 120, 20], [-44, 230, 80], [16, 110, 160], [-26, 130, 0], [12, 125, 0], [-34, 150, 60], [48, 190, 90], [-10, 140, 120], [-48, 130, 40], [20, 160, 80], [-16, 115, 30], [28, 150, 460]],
+    rise: [[0, 46], [800, 70], [1500, 58], [2400, 96], [3300, 84], [4200, 118], [5100, 92], [5900, 104], [6900, 60], [7800, 52]] },
 ];
 STAGES.push(...STAGES.map(s => ({ ...s, rev: true }))); // 12 to 23: the same roads driven the other way
 // 24 on: closed circuits, then the same ones the other way. points: the shape, first point on the start straight, driven in order.
