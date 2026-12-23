@@ -239,7 +239,7 @@ function place(e, dt) {
   const b = v.body; if (dt > 0) { // the body rides on springs: leans, dives, squats, floats over crests and settles after a landing
     const q = e.sus ||= new Float32Array(7), av = Math.abs(e.v), up = t ? 0 : (e.vy - q[6]) / dt; q[6] = e.vy || 0;
     const rough = e.air ? 0 : (noise(e.s * (e.off ? .9 : .22), 3) - .5) * Math.min(1, av / 30) * (e.off ? .05 : .012);
-    spring(q, 0, clamp((t ? 0 : e.alat) * .0028, -.045, .045) + (e.off ? rough * .5 : 0), 11, .6, dt); spring(q, 2, clamp((e.along || 0) * .002, -.024, .02), 10, .5, dt); spring(q, 4, e.air ? .045 : clamp(up * -.0022, -.03, .03) + rough, 14, .4, dt);
+    spring(q, 0, clamp((t ? 0 : e.alat) * .0028, -.045, .045) * (v.shell?.stiff ?? 1) + (e.off ? rough * .5 : 0), 11, .6, dt); spring(q, 2, clamp((e.along || 0) * .002, -.024, .02) * (v.shell?.stiff ?? 1), 10, .5, dt); spring(q, 4, e.air ? .045 : clamp(up * -.0022, -.03, .03) + rough, 14, .4, dt);
     q[4] = clamp(q[4], -.045, .06); const k = Math.min(1, .06 / Math.max(.001, Math.abs(q[0]) * .9 + Math.abs(q[2]) * 2 - q[4])); // bump stops: no corner drops more than 6 cm, so the sills stay off the road
     b.rotation.z = q[0] * k; b.rotation.x = q[2] * k; b.position.y = q[4] < 0 ? q[4] * k : q[4];
   } else if (e.sus) { e.sus.fill(0); b.rotation.set(0, 0, 0); b.position.y = 0; }
@@ -253,7 +253,7 @@ function place(e, dt) {
     const sl = !e.air && (burnout || Math.abs(e.v) > 7 && (e.skid > .6 || e.lock || Math.abs(e.slip) > .16 || (e.hand && e.v > 9))), hard = burnout ? clamp(1.15 - e.v / 16, .25, 1) : clamp(Math.max(e.skid * .5, Math.abs(e.slip) * 2.2, e.hand ? .7 : 0), .2, 1); const h = Q.h + e.psi, px = Q.x, pz = Q.z, fx = Math.sin(h), fz = -Math.cos(h), rnd = a => (Math.random() - .5) * a;
     if (burnout) for (const w of v.wheels) if (!w.front) w.spin.rotation.x -= dt * 55 * hard;
     for (const s of [-1, 1]) {
-      const rx = px + Math.cos(h) * s * .85 - fx * 1.35, rz = pz + Math.sin(h) * s * .85 - fz * 1.35, gy = e.y - Q.slope * 1.35;
+      const [hw, ax] = v.shell?.stiff ? [v.shell.tw[1], v.shell.axles[1]] : [.85, 1.35], rx = px + Math.cos(h) * s * hw - fx * ax, rz = pz + Math.sin(h) * s * hw - fz * ax, gy = e.y - Q.slope * ax;
       if (sl && !e.off) {
         if (e.v > 1 && !e.ghost) skid(e, s, rx, e.pose.g[s < 0 ? 2 : 3] + .012, rz, h);
         const back = burnout ? -4.5 * hard : e.v * .22; for (let q = e === me ? .55 * hard + .15 : e.ghost ? .1 * hard : .18 * hard; q > Math.random(); q--) puff(rx + rnd(.3) - fx * .2, gy + .16, rz + rnd(.3) - fz * .2, [fx * back + Math.cos(h) * s * (.5 + Math.random()) + rnd(1.4), .35 + Math.random() * .9, fz * back + Math.sin(h) * s * (.5 + Math.random()) + rnd(1.4)], 1 + Math.random() * (.5 + hard), .6, 1.7 + hard * .7, [.86, .86, .88], .42 + .55 * hard);
