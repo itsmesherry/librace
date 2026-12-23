@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, smooth } from './sim.js';
 import { ROOM, LAMPS, LAMP, makeCar } from './cars.js';
+import { shade } from './shade.js';
 
 const at = f => new URL('../models/' + f, import.meta.url).href, TL = new THREE.TextureLoader(), hash = i => { const x = Math.sin(i * 91.17 + 4.7) * 43758.5; return x - Math.floor(x); };
 const tex = (f, o = {}) => TL.loadAsync(at(f)).then(t => { t.anisotropy = 8; t.flipY = !o.uv; if (o.tile) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; });
@@ -79,6 +80,10 @@ export async function makeGarage(R) {
       const was = since; since += dt; clock.value += dt; if (strike(since) && since < 3) say('tink'); if (START.some(q => was < q && since >= q)) say('relay'); const v = lit.value, s = v.x + v.y + v.z; if (seen < 0 || Math.abs(s - seen) > (since < 2.2 ? .34 : .2)) capture([car.g]);
       dripT -= dt; if (dripT < 0) { dripT = 2.2 + hash(clock.value) * 2.6; fell2 = fell; fell = 0; bead.userData.t = 0; } bead.userData.t += dt; const y = 2.9 - 4.905 * bead.userData.t ** 2; bead.visible = y > 0 && fell !== -9; bead.position.y = Math.max(y, 0); const land = .769; fell += dt; fell2 += dt; U.drop.value.z = fell - land; U.drop.value.w = fell2 - land;
       if (fell - dt < land && fell >= land) say('drip');
+    },
+    shade(car, eye) { // the cars' shadows, from the room's own light
+      const black = new THREE.Color(0), under = v => { const p = v.g.position, y = -v.g.rotation.y; v.under = { x: p.x, y: 0, z: p.z, yaw: y, pitch: 0, roll: 0 }; return { vis: v }; };
+      shade(R, [car, ...parked].map(under), eye, { sky: scene.environment, env: 1, hemi: black, sun: black, dir: new THREE.Vector3(0, 1, 0), moon: 0, night: 0, head: 0 }, null);
     },
     mirror(cam, w, h) { // the room upside down, half size: everything the wet floor shows
       w >>= 1; h >>= 1; if (mrt.width !== w || mrt.height !== h) mrt.setSize(w, h); mcam.near = cam.near; mcam.far = cam.far; mcam.projectionMatrix.copy(cam.projectionMatrix); mcam.projectionMatrix.elements[9] *= -1; mcam.projectionMatrixInverse.copy(mcam.projectionMatrix).invert(); mcam.matrixWorld.copy(M).multiply(cam.matrixWorld).multiply(M); mcam.matrixWorldInverse.copy(mcam.matrixWorld).invert();

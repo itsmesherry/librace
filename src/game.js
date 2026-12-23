@@ -10,6 +10,7 @@ import { tape, film, show as rewind, jump, director } from './replay.js';
 import { menus } from './menu.js';
 import { makeHud } from './hud.js';
 import { makeGarage } from './garage.js';
+import { shade, fineSun } from './shade.js';
 import { makeCar, makeCockpit, SHELL_LEN, carMats, carSun, carRain, reflect, resetReflect } from './cars.js';
 import { initAudio, driveAudio, musicTick, sfx, audio } from './audio.js';
 
@@ -239,7 +240,7 @@ function place(e, dt) {
   const yaw = aim + e.lagY, S = v.shell, zF = S.axles[0], zR = S.axles[1], tw = S.tw[0], P = e.pose ||= { g: [0, 0, 0, 0], w: [0, 0, 0, 0], tip: 1 };
   const over = Math.max(0, Math.abs(e.d) + Math.abs(Math.cos(yaw)) * v.W / 2 + Math.abs(Math.sin(yaw)) * v.L / 2 - (path.wall || WALL) + .05), d = e.d - Math.sign(e.d) * over; // a car turned sideways is longer than it is wide: its corners stop at the rail too
   sample(path, e.s, d, Q); stand(path, e.s, d, yaw, zF, zR, tw, P); P.tip += ((lift > .06 ? .4 : 1) - P.tip) * Math.min(1, dt * 7);
-  v.g.position.set(Q.x, P.y + lift, Q.z); v.g.rotation.set(P.pitch * P.tip, -(Q.h + yaw), P.roll); v.blob.visible = lift < .7 && !e.ghost; v.blob.position.y = .012 - lift;
+  v.g.position.set(Q.x, P.y + lift, Q.z); v.g.rotation.set(P.pitch * P.tip, -(Q.h + yaw), P.roll); v.blob.visible = !e.ghost; v.under = { x: Q.x, y: P.y, z: Q.z, yaw: Q.h + yaw, pitch: P.pitch, roll: P.roll, s: e.s, d, c: Math.cos(yaw), n: Math.sin(yaw) };
   for (const [i, w] of v.wheels.entries()) { const z = i < 2 ? zF : zR, x = i % 2 ? tw : -tw; w.hub.position.y = .341 /* 4 mm of squash: a tyre stands on a patch, not on a line */ + clamp(P.w[i] - (P.y + lift - z * Math.tan(P.pitch * P.tip) + x * Math.tan(P.roll)), -.06, .08); } // each wheel follows its own bit of road
   const b = v.body; if (dt > 0) { // the body rides on springs: leans, dives, squats, floats over crests and settles after a landing
     const q = e.sus ||= new Float32Array(7), av = Math.abs(e.v), up = t ? 0 : (e.vy - q[6]) / dt; q[6] = e.vy || 0;
@@ -334,7 +335,14 @@ function indoors(dt) {
   }
   clock += dt; const a = 2.62 + orbitA + Math.sin(clock * .13) * .55, r = 6.9, o = ease(camG, UI.screen === 'garage' ? -.28 : .75, 4, dt); cam.up.set(0, 1, 0); cam.position.set(-Math.sin(a) * r, 1.05, Math.cos(a) * r); cam.lookAt(-Math.cos(a) * o, .52, -Math.sin(a) * o); cam.fov = 46; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   U.sp.value = U.sun.value.z = U.rays.value = U.leaf.value = U.nos.value = 0; U.bloom.value = .09; U.tint.value.set(1, 1, 1); U.film.value.set(.55, .42, 1.06, 0); U.lens.value.set(r, 1.5, .34); U.seed.value = clock % 10; R.toneMappingExposure = 1.35;
-  garage.frame(dt, v, k => sfx[k]()); garage.mirror(cam, post.rt.width, post.rt.height); post.render(garage.scene, cam);
+  garage.frame(dt, v, k => sfx[k]()); garage.shade(v, cam.position); garage.mirror(cam, post.rt.width, post.rt.height); post.render(garage.scene, cam);
+}
+// ---- shadows ----
+const sunny = fineSun(sunL), lightE = { hemi: new THREE.Color(), sun: new THREE.Color() }; scene.onAfterRender = sunny.done;
+function shadows() {
+  const T = world.T, who = play?.dir.who ?? me, near = all.filter(e => e.vis.g.visible && !e.dead && !e.out && !e.ghost && e.vis.under && e.vis.g.position.distanceToSquared(cam.position) < 40000); sunny.follow(who.vis, near.map(e => e.vis), world.root);
+  lightE.sky = scene.environment; lightE.env = Math.PI * scene.environmentIntensity * world.roadEnv; lightE.hemi.copy(hemi.color).multiplyScalar(hemi.intensity); lightE.sun.copy(sunL.color).multiplyScalar(world.floodlit ? 0 : sunL.intensity); lightE.dir = world.sun; lightE.moon = +!sunL.castShadow; lightE.night = Math.max(T.night ? 1 : 0, tunnelMix); lightE.head = head.intensity; lightE.flood = !!world.floodlit; lightE.lamps = world.lamps;
+  shade(R, near.map(e => ({ vis: e.vis, sun: Math.max(0, world.sunAt(e.s, e.vis.g.position.x, e.vis.g.position.z)), burn: e === me ? burn : e.burn, brk: e.brk, head: e === who })), cam.position, lightE, path);
 }
 // ---- loop ----
 let last = performance.now(), slow = 0, frames = 0;
@@ -359,7 +367,7 @@ function frame(now, forced, skip) {
   }
   if (mode === 'pause') musicTick({ track: STAGES[stI].id, heat: 0 }); // muffled, and the engines stop: menu clicks stay audible
   driveAudio(me, mode === 'race' || mode === 'count' || mode === 'end', { tunnel: tunnelMix, echo: STAGES[stI].id === 'city' ? 1 : 0, rain: world.T.rain ?? 0, wet: world.T.wet, burn, hear: play?.hear, pitch: play?.pitch, others: play ? all.filter(o => o !== me && !o.dead && !o.out && !o.ghost && Math.abs(o.s - play.s) < 130).map(o => ({ gap: o.s - play.s, dv: (play.cv - vs(o)) * Math.sign(o.s - play.s), side: tmp.subVectors(o.vis.g.position, cam.position).normalize().dot(tmp2.setFromMatrixColumn(cam.matrixWorld, 0)) * Math.hypot(o.s - play.s, 3.2) * .12, rpm: o.rpm ?? .4, voice: o.spec?.voice ?? 0 })) : mode === 'menu' ? [] : all.filter(o => o !== me && !o.dead && !o.out && !o.ghost && Math.abs(o.s - me.s) < 70).map(o => ({ gap: o.s - me.s, dv: (me.v - vs(o)) * Math.sign(o.s - me.s), side: Math.sign(o.d - me.d), rpm: o.rpm ?? .4, voice: o.spec?.voice ?? 0 })) });
-  if (mode !== 'pause' && !skip) { if (me.vis.body.visible) { pts.visible = false; reflect(R, scene, me.vis); pts.visible = true; } post.render(scene, cam); }
+  if (mode !== 'pause' && !skip) { shadows(); if (me.vis.body.visible) { const far = all.filter(e => e.vis.g.visible && e.vis.g.position.distanceToSquared(me.vis.g.position) > 2500).map(e => e.vis.g); pts.visible = false; world.close(1); for (const g of far) g.visible = false; reflect(R, scene, me.vis); for (const g of far) g.visible = true; world.close(0); pts.visible = true; } post.render(scene, cam); }
   // Drop internal resolution a notch if this Mac can't hold 60.
   frames++; if (!forced && (mode === 'race' || play) && dt < .045) { slow = lerp(slow, dt, .015); if (slow > .0182 && ratio > .7 && frames > 150) { ratio = Math.max(.7, ratio * .92); frames = 0; slow = .0165; resize(); } }
 }

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CARS, clamp } from './sim.js';
+import { patch } from './shade.js';
 
 const RAD = .345;
 const std = (color, roughness = .5, metalness = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
@@ -15,10 +16,6 @@ function geo(list) { return mergeGeometries(list.map(g => { const h = g.index ? 
 function box(w, h, d, x, y, z, rx = 0) { return new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z); }
 const both = f => [f(-1), f(1)];
 
-// The road under a car: what is left of the sky there, wheels and all, baked by blender/contact.py. It multiplies the road and is
-// drawn after the road but before any car, so it can never lie on top of a tyre.
-const BLOB = [1.75, 1.3], UNDER = { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, depthWrite: false, toneMapped: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor }; // plane size over the car's width and length
-const contact = f => new THREE.TextureLoader().loadAsync(new URL(`../models/${files.includes(f) ? '' : 'private/'}ao_${f}.png`, import.meta.url).href).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const m = new THREE.MeshBasicMaterial({ map: t, ...UNDER }); m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 e = min(vMapUv, 1. - vMapUv); diffuseColor.rgb = mix(vec3(1.), diffuseColor.rgb, smoothstep(0., .16, min(e.x, e.y))); }'); }; return m; }); // melts into the road before the picture ends
 // A wheel at speed: its own spokes swept round. Each ring is as solid, as deep and as bright as the spokes are at that radius.
 function sweep(g) {
   const N = 22, r0 = .03, r1 = .285, P = g.attributes.position, C = g.attributes.color, ix = g.index, area = Array(N).fill(0), xs = Array(N).fill(0), lum = Array(N).fill(0), pos = [], col = [], out = [];
@@ -56,6 +53,18 @@ if (!ROOMENV.includes('lampsSeen = strips') || !ROOMENV.includes('* open')) thro
 const room = s => { s.uniforms.roomOn = ROOM.on; s.uniforms.tube = LAMPS.tube; s.fragmentShader = s.fragmentShader.replace('#include <envmap_physical_pars_fragment>', ROOMENV); };
 // Paint finishes: [flake, colour-shift, reflection blur], then how the clear coat and base behave. 'gloss' is the default.
 const FINISH = { gloss: [.05, 0, 0, { metalness: .3, roughness: .5, clearcoat: 1, clearcoatRoughness: .02 }], metallic: [.17, 0, 0, { metalness: .72, roughness: .34, clearcoat: 1, clearcoatRoughness: .02 }], matte: [0, 0, 4.5, { metalness: .25, roughness: .62, clearcoat: .22, clearcoatRoughness: .55 }], pearl: [.10, 1, 0, { metalness: .5, roughness: .34, clearcoat: 1, clearcoatRoughness: .02 }] };
+// Street and tunnel lamps light the cars as they pass beneath: the four nearest, found by shade.js. xyz: where, w: how its light thins out; colour, w: how fast.
+const lampSet = () => ({ P: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 9, 0, 1)) }, C: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) } }), LIVELAMPS = lampSet();
+const LAMPLIT = `{ vec3 wp = cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz; IncidentLight lm; lm.visible = true; float was = material.roughness; material.roughness = max(was, .16);
+  #ifdef USE_CLEARCOAT
+  float cc = material.clearcoatRoughness; material.clearcoatRoughness = max(cc, .13);
+  #endif
+  for (int i = 0; i < 4; i++) if (lampC[i].r > 0.) { vec3 L = lampP[i].xyz - wp; lm.color = lampC[i].rgb * pow(1. + dot(L.xz, L.xz) / lampP[i].w, .5 - lampC[i].w); if (lm.color.r < .02) continue; lm.direction = normalize((viewMatrix * vec4(L, 0.)).xyz); RE_Direct(lm, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); }
+  material.roughness = was;
+  #ifdef USE_CLEARCOAT
+  material.clearcoatRoughness = cc;
+  #endif
+}`;
 export const carSun = { value: 1 }; // cars darken together when the road runs into the shade of a cliff or a cloud
 // Every car reflection passes here: below the horizon a car mirrors grey road, not the sky picture's grass or sand, and the player's car swaps the blurred sky for the
 // live cube, read at the mip level that matches the surface's roughness (rough surfaces keep the properly filtered sky).
@@ -83,9 +92,9 @@ vec3 beads(vec3 p, vec3 n){ // xyz = push on the normal (view space), length up 
   for (int i = 0; i < 3; i++) { float f = i == 0 ? 34. : i == 1 ? 78. : 140., see = smoothstep(.55, .2, px * f); if (see <= 0.) continue; vec2 g = q * f + float(i) * 7.3; g.y *= 1. - .3 * wall; g = mat2(.857, .515, -.515, .857) * g; g.y += h3(vec3(floor(g.x), float(i), 2.)) * 9.; vec2 c = floor(g); float h = h3(vec3(c, float(i))), t = carRain.y * (.10 + .16 * h) + h * 31., k = floor(t), a = fract(t), r1 = h3(vec3(c, k + 3.)), r2 = h3(vec3(c, k + 9.)), r3 = h3(vec3(c, k + 17.));
     if (r3 > (i == 0 ? .5 : .72)) continue; float r = (.15 + .27 * r1 * r1) * smoothstep(0., .06, a) * smoothstep(1., .8, a); vec2 d = fract(g) - .5 - (vec2(r1, r2) - .5) * .4; d += (vec2(h3(vec3(c, 5.)), h) - .5) * .06 * sin(atan(d.y, d.x) * 2. + h * 6.); float l = length(d) / max(r, .001); if (l < 1.) o = d * mat2(.857, .515, -.515, .857) / max(r, .001) * see * smoothstep(1., .82, l); }
   return normalMatrix * (U * o.x + V * o.y); }`;
-const pbr = (m, own, live, fine) => { m.vertexColors = true; m.customProgramCacheKey = () => 'rm' + own + !!live + !!fine; m.onBeforeCompile = s => { room(s);
+const pbr = (m, own, live, fine, lamps) => { m.vertexColors = true; m.customProgramCacheKey = () => 'rm' + own + !!live + !!fine + !!lamps; m.onBeforeCompile = s => { room(s);
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 rm; varying vec3 vRm, vO;' + (live ? ' varying vec3 vN;' : '') + (fine ? ' varying float vK; varying vec3 vG;' : '') + '').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRm = rm.xyz; vO = position;' + (live ? ' vN = normal;' : '') + (fine ? ' vK = rm.w; vG = normalMatrix * vec3(0., -position.z, position.y);' : ''));
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRm, vO; uniform float carSun;').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= carSun; reflectedLight.directSpecular *= carSun;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularDirect *= carSun;\n#endif').replace('#include <aomap_fragment>', 'reflectedLight.indirectSpecular *= mix(vRm.z * vRm.z, vRm.z, metalnessFactor);' + (fine ? ' reflectedLight.indirectSpecular *= hole; reflectedLight.directSpecular *= hole;' : '') + '\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= vRm.z;\n#endif');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRm, vO; uniform float carSun;').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= carSun; reflectedLight.directSpecular *= carSun;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularDirect *= carSun;\n#endif\n' + (lamps ? LAMPLIT : '')).replace('#include <aomap_fragment>', 'reflectedLight.indirectSpecular *= mix(vRm.z * vRm.z, vRm.z, metalnessFactor);' + (fine ? ' reflectedLight.indirectSpecular *= hole; reflectedLight.directSpecular *= hole;' : '') + '\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= vRm.z;\n#endif');
   if (!own && !live) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ float nv = saturate(dot(normal, normalize(vViewPosition))); diffuseColor.rgb *= mix(.35, 1., nv * nv); }'); // lacquer deepens towards the edges
   if (live) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
     { vec3 q = fract(sin(floor(vO * 700.) * mat3(127.1, 311.7, 74.7, 269.5, 183.3, 246.1, 113.5, 271.9, 124.6)) * 43758.5); // metal flake: every speck tilts its own way, fading before it could shimmer
@@ -97,11 +106,12 @@ const pbr = (m, own, live, fine) => { m.vertexColors = true; m.customProgramCach
   if (live) { liveU(s); s.uniforms.fin = live.fin; s.uniforms.wear = live.wear; s.uniforms.soil = live.soil; s.uniforms.carRain = carRain; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + liveGet + '\nuniform vec3 fin; uniform vec2 wear; uniform vec3 soil; float worn = 0.; vec3 bead = vec3(0.);\n' + NOISE + BEADS).replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n{ vec3 q = inverseTransformDirection(reflect(-geometryViewDir, geometryClearcoatNormal), viewMatrix); clearcoatRadiance = mix(clearcoatRadiance, min(textureCube(liveT, q, fin.z).rgb, vec3(12.)), liveOn); }'); }
   s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n' + ROAD + (fine ? liveMix + FAN : ''));
   if (fine) { liveU(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + liveGet + '\n' + FINE + '\n' + NOISE).replace('#include <normal_fragment_maps>', DETAIL.replace('faceN', 'normalize(cross(dFdx(vO), dFdy(vO)))')); }
+  if (lamps) { s.uniforms.lampP = lamps.P; s.uniforms.lampC = lamps.C; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 lampP[4], lampC[4];'); }
   s.uniforms.carSun = carSun; if (own) s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRm.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vRm.y;');
 }; return m; };
 const clear = (m, live, f90 = 1) => { m.onBeforeCompile = s => { room(s); s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nmaterial.specularF90 = ${f90.toFixed(2)};`).replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n' + ROAD + (live ? liveMix : '')); if (live) { liveU(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + liveGet); } if (live === 2) { s.uniforms.carRain = carRain; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO, vN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = position; vN = normal;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;\n' + NOISE + BEADS).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (carRain.x > 0.) { vec3 b = beads(vO, normalize(vN)) * carRain.x; normal = normalize(normal + b); diffuseColor.a = min(1., diffuseColor.a + dot(b, b) * .12); }'); } s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight /= diffuseColor.a;\n#include <opaque_fragment>'); }; m.customProgramCacheKey = () => 'clear' + +live + f90; return m; }; // however see-through the glass, its reflections stay whole
 clear(M.glass); const glassLive = clear(std(0x05070a, .02, 0, { transparent: true, opacity: .58 }), 2);
-const trimMat = pbr(std(0xffffff), true), trimLive = pbr(std(0xffffff), true, false, true), lensLive = clear(std(0x020203, .03, 0, { transparent: true, opacity: .12, depthWrite: false }), true), lensMat = clear(std(0x020203, .03, 0, { transparent: true, opacity: .12, depthWrite: false }));
+const trimMat = pbr(std(0xffffff), true), trimLive = pbr(std(0xffffff), true, false, true, LIVELAMPS), lensLive = clear(std(0x020203, .03, 0, { transparent: true, opacity: .12, depthWrite: false }), true), lensMat = clear(std(0x020203, .03, 0, { transparent: true, opacity: .12, depthWrite: false }));
 const OWN = ['paint', 'glass', 'lens', 'tlens', 'tail', 'drl', 'caliper', 'spokes'], KIND = { disc: 1, rim: 2, face: 2, hub: 2, rubber: 3, mark: 4, grille: 5, carbon: 6 };
 function tint(g, c, rough, metal, kind = 0) { // colour a geometry for the shared material, keeping any baked occlusion
   g = g.index ? g.toNonIndexed() : g.clone(); const n = g.attributes.position.count, ao = g.attributes.color, col = new Float32Array(n * 3), rm = new Float32Array(n * 4), o = new THREE.BufferGeometry();
@@ -123,7 +133,7 @@ const loader = new GLTFLoader(), SPORT = ['halcyon', 'solenne', 'ibex', 'corvid'
 const BIG = { bus_lo: [[-2.75, 2.75], [1.142, 1.142]], truck_lo: [[-3.32, 3.2], [1.11, 1]] }; // their wheels are modelled into the body (blender/cars.py), so the files carry no axles
 await Promise.all([...files, ...MINE.map(c => c.id)].map(async f => {
   const { scene } = await loader.loadAsync(new URL(`../models/${files.includes(f) ? f : 'private/' + f}.glb`, import.meta.url).href), n = k => scene.getObjectByName(k), body = n('body'), u = body.userData, parts = split(body); parts.paint.computeBoundingBox(); const b = parts.paint.boundingBox;
-  SH[f] = { blobM: files.includes(f) && SPORT.includes(f.replace('_lo', '')) && f.endsWith('_lo') ? null : await contact(f), parts, wheel: n('wheelF') && [split(n('wheelF'), true), split(n('wheelR'), true)], axles: BIG[f]?.[0] || u.axles, tw: BIG[f]?.[1] || u.tw, eye: u.eye, W: u.W, tipY: u.tipz, L: b.max.z - b.min.z, tail: b.max.z }; if (!(SH[f].axles?.length === 2 && SH[f].tw?.length === 2)) throw Error(f + ' has no wheel positions: it would be solid but never drawn');
+  SH[f] = { parts, wheel: n('wheelF') && [split(n('wheelF'), true), split(n('wheelR'), true)], axles: BIG[f]?.[0] || u.axles, tw: BIG[f]?.[1] || u.tw, eye: u.eye, W: u.W, tipY: u.tipz, L: b.max.z - b.min.z, tail: b.max.z }; if (!(SH[f].axles?.length === 2 && SH[f].tw?.length === 2)) throw Error(f + ' has no wheel positions: it would be solid but never drawn');
 }));
 const CAB = await loader.loadAsync(new URL('../models/cockpit.glb', import.meta.url).href).then(({ scene }) => { const all = n => { return split(scene.getObjectByName(n)).trim; }; return { trim: all('body'), wheel: all('wheelF') }; });
 const bakeWheels = (S, W, sc = 1) => S.axles.flatMap((z, i) => [-1, 1].map(s => mergeGeometries([W[i].trim, W[i].spokes]).clone().scale(sc, sc, sc).rotateY(s < 0 ? Math.PI : 0).translate(s * S.tw[i], RAD * sc, z)));
@@ -149,17 +159,17 @@ const shell = (type, light) => SH[light ? type + '_lo' : type] || SH[type];
 export const SHELL_LEN = t => shell(t, true).L;
 export function makeCar(type, color, traffic, finish = 'gloss') {
   const F = FINISH[finish] || FINISH.gloss, live = !traffic && { fin: { value: new THREE.Vector3(...F) }, wear: { value: new THREE.Vector2() }, soil: { value: new THREE.Color(.17, .13, .09) } };
-  const T = live ? trimLive : trimMat, S = shell(type, traffic), rolling = !!TIPS[type], g = new THREE.Group(), body = new THREE.Group(), wheels = []; g.add(body); g.rotation.order = 'YXZ';
-  const paint = pbr(live ? new THREE.MeshPhysicalMaterial({ color, envMapIntensity: .72, ...F[3] }) : std(color, finish === 'matte' ? .62 : .09, finish === 'metallic' ? .6 : .35), false, live), tail = glow(tailBase.clone());
+  const lamps = live ? LIVELAMPS : lampSet(), T = live ? trimLive : trimMat, S = shell(type, traffic), rolling = !!TIPS[type], g = new THREE.Group(), body = new THREE.Group(), wheels = []; g.add(body); g.rotation.order = 'YXZ';
+  const paint = pbr(live ? new THREE.MeshPhysicalMaterial({ color, envMapIntensity: .72, ...F[3] }) : std(color, finish === 'matte' ? .62 : .09, finish === 'metallic' ? .6 : .35), false, live, false, lamps), tail = glow(tailBase.clone());
   const mats = { ...M, drl: M.lamp, lens: live ? lensLive : lensMat, tlens: tlensMat, trim: T, ...(live && { glass: glassLive }), paint, tail };
   T.shadowSide = paint.shadowSide = mats.glass.shadowSide = THREE.DoubleSide; /* the shell is open underneath: one-sided, the sun shone through it */
   for (const k in S.parts) { const m = new THREE.Mesh(S.parts[k], mats[k]); m.castShadow = k === 'paint' || k === 'trim' || k === 'glass'; m.receiveShadow = k === 'paint' || k === 'trim'; body.add(m); }
   if (rolling) S.axles.forEach((z, i) => { for (const s of [-1, 1]) { const hub = new THREE.Group(), spin = new THREE.Group(), flip = o => { o.rotation.y = s < 0 ? Math.PI : 0; return o; }; hub.position.set(s * S.tw[i], RAD, z); const me = flip(new THREE.Mesh(S.wheel[i].trim, T)); me.castShadow = true; spin.add(me); const spokes = flip(new THREE.Mesh(S.wheel[i].spokes, T)), blur = flip(new THREE.Mesh(S.wheel[i].swept ||= sweep(S.wheel[i].spokes), blurMat)); blur.visible = false; spin.add(spokes, blur); hub.add(spin); if (!traffic) hub.add(flip(new THREE.Mesh(S.wheel[i].caliper, T))); g.add(hub); wheels.push({ hub, spin, spokes, blur, front: !i }); } });
   if (rolling) { const b = S.parts.plate, p = new THREE.Mesh(S.plateG ||= new THREE.PlaneGeometry(b.max.x - b.min.x - .012, b.max.y - b.min.y - .012).translate(0, (b.min.y + b.max.y) / 2, b.max.z + .003), plateMat[type]); body.add(p); }
   const flame = new THREE.Mesh(S.flame ||= geo((TIPS[type] || [0]).map(x => new THREE.ConeGeometry(.05, .8, 8, 1, true).rotateX(Math.PI / 2).translate(x, 0, .4))), flameM); flame.position.set(0, S.tipY, S.L / 2 + .06); flame.visible = false; g.add(flame);
-  const blob = new THREE.Mesh(new THREE.PlaneGeometry(S.W * BLOB[0], S.L * BLOB[1]).rotateX(-Math.PI / 2), (S.blobM || SH[type].blobM)); blob.position.y = .012; g.add(blob); g.traverse(o => { if (o.isMesh && !o.material.transparent) o.renderOrder = o === blob ? 1 : 2; });
-  return { g, body, flame, wheels, blob, mats, paint, shell: S, L: S.L, W: S.W, damage(x) { if (live) live.wear.value.x = clamp(x, 0, 1); }, dirt(x, soil) { if (live) { live.wear.value.y = clamp(x, 0, 1); if (soil) live.soil.value.setHex(soil); } }, // both 0 = showroom
-     dispose() { paint.dispose(); tail.dispose(); blob.geometry.dispose(); } };
+  const blob = patch(); g.add(blob); g.traverse(o => { if (o.isMesh && !o.material.transparent) o.renderOrder = o === blob ? 1 : 2; });
+  return { g, body, flame, wheels, blob, mats, paint, lamps, shell: S, L: S.L, W: S.W, damage(x) { if (live) live.wear.value.x = clamp(x, 0, 1); }, dirt(x, soil) { if (live) { live.wear.value.y = clamp(x, 0, 1); if (soil) live.soil.value.setHex(soil); } }, // both 0 = showroom
+     dispose() { paint.dispose(); tail.dispose(); blob.dispose(); } };
 }
 // Driver's-eye interior: dash, live gauges, wheel, pillars, mirror.
 export function makeCockpit(rt) {
