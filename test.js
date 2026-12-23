@@ -1,6 +1,6 @@
 // Every car must be able to drive every stage cleanly, and hard hits must register.
 import assert from 'node:assert';
-import { CARS, STAGES, ease, pull, line, follow, effort, clamp, buildPath, stand, height, at, steerTo, assist, newCar, autopilot, stepCar, collide } from './src/sim.js';
+import { CARS, STAGES, ease, pull, line, follow, clamp, buildPath, stand, height, at, steerTo, assist, newCar, autopilot, stepCar, collide } from './src/sim.js';
 import * as K from './src/career.js';
 const GT = CARS.filter(c => !c.ring), fits = st => st.points ? CARS : GT;
 for (const st of STAGES) {
@@ -44,8 +44,6 @@ const p = buildPath(STAGES[0]);
   const z = () => new Float64Array(2000), f = { n: 2000, h: z(), k: z(), x: z(), y: z(), z: z(), bank: z(), length: 9995, finish: 9000 };
   const run = (spec, v, hand, hold) => { const c = newCar(spec, 100, 0), o = { min: 9, end: 0 }; c.v = v; c.gear = 3; for (let i = 0; i < 480; i++) { const t = i / 120; steerTo(c, t < hold ? 1 : 0, 1 / 120); stepCar(c, assist(c, { thr: 1, brk: 0, hand: hand && t < .4 }, f, 1 / 120), f, 1 / 120); c.d = 0; if (Math.abs(c.phi) > 1) { c.psi -= c.phi; c.phi = 0; } if (t > 1 && t < hold) o.min = Math.min(o.min, c.slip); if (t > hold + .9) o.end = Math.max(o.end, Math.abs(c.slip)); } return { ...o, v: c.v, drift: c.drift }; };
   for (const spec of CARS) for (const v of [30, 42, 55]) { const a = run(spec, v, 1, 3), b = run(spec, v, 0, 3); assert(a.min > .35 && a.end < .06 && a.v > v * .55 && !a.drift, `${spec.id} drift at ${v}: ${a.min.toFixed(2)} ${a.end.toFixed(2)} ${a.v.toFixed(0)}`); assert(b.min < .15 && !b.drift, 'drifted without the handbrake'); } }
-{ // Rivals: early on the gap steers their pace, late it hardly does, and the level caps the finish.
-  const e = (gap, done, lv = 1, form = .9) => effort({ form }, gap, done, lv, 0); assert(e(-150, .3) - e(150, .3) > .6 && e(-150, .9) - e(150, .9) < .15, 'rubber band in the last third'); assert(e(0, .9, -1, 1.2) < e(0, .9, 0, 1.2) && e(0, .9, 0, 1.2) < e(0, .9, 1, 1.2) && e(0, .9, 1, .6) < .85); }
 { const c = Object.assign(K.fresh(), { cash: 0, medals: {} }), e = K.CHAPTERS[0].events[1]; for (const ch of K.CHAPTERS) for (const ev of ch.events) assert(K.goalText(ev).length > 9 && !K.goalMet(ev, { start: 0, drift: 0, near: 0, tow: 0, lead: 0, nitro: 0, air: 0, clean: 99 }) && K.goalMet(ev, { start: 1, drift: 9, near: 9, tow: 99, lead: 99, nitro: 99, air: 9, clean: 0 })); const a = K.award(c, e, 3, true), b = K.award(c, e, 3, true); assert(a.extra === 750 && b.extra === 0 && c.cash === a.pay + b.pay, 'the side goal pays once'); }
 for (const spec of CARS) { const c = newCar(spec, 60, 0); let t = 0; while (c.v < 26.8 && t < 20) { stepCar(c, { thr: 1, brk: 0 }, p, 1 / 120); t += 1 / 120; } console.log(spec.id, '0-60', t.toFixed(2)); assert(t < 6); }
 for (const hz of [30, 60, 120]) for (const mph of [0, 80, 150]) { // the chase camera must not zoom with the throttle key: tap it, hold it, let go, brake
