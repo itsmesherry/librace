@@ -9,8 +9,8 @@ export function makePost(R) {
   const rt = new THREE.WebGLRenderTarget(4, 4, { ...HDR, depthBuffer: true, samples: 4 }), mip = Array.from({ length: L }, () => new THREE.WebGLRenderTarget(4, 4, HDR));
   const down = pass({ t: { value: null }, px: { value: new THREE.Vector2() }, th: { value: 0 } }, 'uniform sampler2D t; uniform vec2 px; uniform float th; vec3 s(vec2 o){ vec3 c=min(texture2D(t,u+o*px).rgb,vec3(14.)); return th>0.? c*smoothstep(th*.75,th*1.5,max(c.r,max(c.g,c.b))) : c; } void main(){ gl_FragColor=vec4((s(vec2(-1,-1))+s(vec2(1,-1))+s(vec2(-1,1))+s(vec2(1,1)))*.25,1.); }');
   const up = pass({ t: { value: null }, px: { value: new THREE.Vector2() } }, 'uniform sampler2D t; uniform vec2 px; void main(){ vec3 c=texture2D(t,u).rgb*4.; c+=(texture2D(t,u+px*vec2(1,0)).rgb+texture2D(t,u-px*vec2(1,0)).rgb+texture2D(t,u+px*vec2(0,1)).rgb+texture2D(t,u-px*vec2(0,1)).rgb)*2.; c+=texture2D(t,u+px).rgb+texture2D(t,u-px).rgb+texture2D(t,u+px*vec2(1,-1)).rgb+texture2D(t,u+px*vec2(-1,1)).rgb; gl_FragColor=vec4(c/16.,1.); }', { blending: THREE.AdditiveBlending, transparent: true });
-  const U = { t: { value: rt.texture }, b: { value: mip[0].texture }, bloom: { value: .1 }, sp: { value: 0 }, sun: { value: new THREE.Vector3() }, rays: { value: 0 }, nos: { value: 0 }, seed: { value: 0 }, tint: { value: new THREE.Vector3(1, 1, 1) }, sat: { value: 1.12 }, px: { value: new THREE.Vector2() } };
-  const out = pass(U, `uniform sampler2D t,b; uniform float bloom,sp,rays,nos,seed,sat; uniform vec3 sun,tint; uniform vec2 px;
+  const U = { t: { value: rt.texture }, b: { value: mip[0].texture }, bloom: { value: .1 }, sp: { value: 0 }, sun: { value: new THREE.Vector3() }, rays: { value: 0 }, nos: { value: 0 }, seed: { value: 0 }, tint: { value: new THREE.Vector3(1, 1, 1) }, film: { value: new THREE.Vector4(.45, .45, 1.12, 0) }, px: { value: new THREE.Vector2() } };
+  const out = pass(U, `uniform sampler2D t,b; uniform float bloom,sp,rays,nos,seed; uniform vec4 film; uniform vec3 sun,tint; uniform vec2 px;
     void main(){ vec2 d=u-.5; float r=length(d*vec2(1.3,1.)), k=sp*smoothstep(.2,.8,r)*.08, j=fract(sin(dot(u,vec2(12.9,78.2))+seed)*43758.5); vec3 a;
       if(k<.001){ // scene pixels are larger than screen pixels: rebuild edges with a Catmull-Rom filter, sharpen, and stay inside the neighbours' range so nothing rings
         vec2 q=u/px-.5, f=fract(q), c=floor(q)+.5, w0=f*(-.5+f*(1.-.5*f)), w1=1.+f*f*(-2.5+1.5*f), w2=f*(.5+f*(2.-1.5*f)), w3=f*f*(-.5+.5*f), wm=w1+w2, m=(c+w2/wm)*px, l=(c-1.)*px, h=(c+2.)*px;
@@ -20,8 +20,9 @@ export function makePost(R) {
       a+=texture2D(b,u).rgb*bloom;
       if(sun.z>0.){ vec2 q=(sun.xy-u)/9.; vec3 g=vec3(0.); for(int i=0;i<8;i++) g+=texture2D(b,u+q*(float(i)+j)).rgb*(1.-float(i)*.1); a+=g*rays*sun.z*.006; }
       a*=1.22; a*=1.-.26*smoothstep(.45,1.05,r); a+=nos*vec3(.02,.09,.2)*smoothstep(.35,.9,r); gl_FragColor=vec4(a*tint,1.);
-      gl_FragColor.rgb=mix(AgXToneMapping(gl_FragColor.rgb),NeutralToneMapping(gl_FragColor.rgb),.45); // film-like highlights, but red paint stays red
-      gl_FragColor.rgb=mix(vec3(dot(gl_FragColor.rgb,vec3(.2126,.7152,.0722))),gl_FragColor.rgb,sat); gl_FragColor.rgb=clamp(gl_FragColor.rgb,0.,1.); gl_FragColor.rgb=mix(gl_FragColor.rgb,gl_FragColor.rgb*gl_FragColor.rgb*(3.-2.*gl_FragColor.rgb),.45)+(j-.5)*.005;
+      gl_FragColor.rgb=mix(AgXToneMapping(gl_FragColor.rgb),NeutralToneMapping(gl_FragColor.rgb),film.x); // film-like highlights, but red paint stays red
+      { vec3 q=gl_FragColor.rgb; float y=dot(q,vec3(.2126,.7152,.0722)), m=max(q.r,max(q.g,q.b)), s=(m-min(q.r,min(q.g,q.b)))/max(m,.001); q=mix(vec3(y),q,film.z+film.w*(1.-s)*(1.-s)*smoothstep(0.,.12,s)); // weak colours gain most, strong ones and true greys stay put
+        q=clamp(q,0.,1.); gl_FragColor.rgb=mix(q,q*q*(3.-2.*q),film.y)+(j-.5)*.005; }
       #include <colorspace_fragment>
     }`, { toneMapped: true });
   return {

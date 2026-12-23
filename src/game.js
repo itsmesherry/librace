@@ -80,7 +80,7 @@ let loaded = '', envRT; function loadStage(i, mood = 0) {
   const es = new THREE.Scene(), fl = new THREE.Mesh(new THREE.SphereGeometry(3400, 16, 8, 0, 7, Math.PI / 2, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(T.hemi[1]).multiplyScalar(T.night ? .4 : .7), side: THREE.BackSide })); es.add(world.dome, fl);
   if (T.night) for (let q = 0; q < 14; q++) { const b = new THREE.Mesh(new THREE.BoxGeometry(260, 90, 260), new THREE.MeshBasicMaterial({ color: new THREE.Color([0xffb060, 0x30a0ff, 0xff3080][q % 3]).multiplyScalar(3) })); b.position.set(Math.cos(q * .45) * 1800, 260 + q % 4 * 200, Math.sin(q * .45) * 1800); es.add(b); }
   world.dome.position.set(0, 0, 0); envRT?.dispose(); envRT = pmrem.fromScene(es, 0, 1, 6000, { size: 512 }); scene.environment = envRT.texture; world.root.add(world.dome); es.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); scene.environmentIntensity = T.env;
-  head.intensity = T.night ? 420 : 0; carMats.lamp.emissiveIntensity = T.night ? 5 : .9; post.U.bloom.value = T.night ? .16 : .07; post.U.rays.value = T.rays; post.U.tint.value.set(...(T.tint || [1, 1, 1]));
+  head.intensity = T.night ? 420 : 0; carMats.lamp.emissiveIntensity = T.night ? 5 : .9; post.U.bloom.value = T.night ? .16 : .07; post.U.rays.value = T.rays; post.U.tint.value.set(...(T.tint || [1, 1, 1])); post.U.film.value.set(...(T.snow ? [.45, .45, 1.12, 0] : T.night ? [.65, .45, 1.12, .1] : T.sunI < 2 ? [.55, .35, 1.12, .2] : world.mesa ? [.7, .45, 1, .1] : [.8, .5, 1.1, .2])); /* film: colour kept in bright light, contrast, colour, lift for weak colours */
   sp.fill(0); sg.attributes.position.needsUpdate = true;
 }
 const RC = [0x1450b8, 0xf2b705, 0x0c7a4a, 0xe4e6e8, 0x18a0a8, 0x8a1fb0];

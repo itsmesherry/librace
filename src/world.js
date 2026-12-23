@@ -19,7 +19,7 @@ const SKIES = {
   wasteland_clouds: { el: 7.4, hor: [.863, .990, .950], mid: [.748, 1.224, 1.532], top: [.280, .580, .911] },
 };
 export const THEMES = {
-  coast: { elev: .2, photo: ['belfast_sunset', .4, [1.12, .95, .82]], sun: 0xffb673, sunI: 4.6, hemi: [0xd8c4cf, 0x7a6248, 1.5], fog: 0xe0a184, fogD: .00052, top: 0x2b4f8c, mid: 0xc98f92, glow: 0xffa04d, cloud: .55, haze: .62, rays: 1, env: .95, exposure: .95 },
+  coast: { elev: .2, photo: ['belfast_sunset', .4, [1.05, 1, .92]], sun: 0xffb673, sunI: 4.6, hemi: [0xd8c4cf, 0x7a6248, 1.5], fog: 0xe0a184, fogD: .00052, top: 0x2b4f8c, mid: 0xc98f92, glow: 0xffa04d, cloud: .55, haze: .62, rays: 1, env: .95, exposure: .95, tint: [.98, 1.015, 1] },
   pass: { elev: .62, photo: ['sunflowers', .42, [.95, 1, 1.12]], sun: 0xfff1d8, sunI: 4.4, hemi: [0xd2e0f2, 0x7c8078, 2.0], fog: 0xaec6de, fogD: .0006, top: 0x1d56a8, mid: 0x86b3de, glow: 0xfff3da, cloud: .5, haze: .42, rays: .55, tint: [1.03, 1, .97], env: .85, exposure: .78 },
   mesa: { elev: .5, photo: ['rustig_koppie', .2, [1.22, 1, .76]], sun: 0xffefd6, sunI: 4.7, hemi: [0xbcd2ee, 0x9a6040, 1.7], fog: 0xd8bfa6, fogD: .0004, top: 0x1f5cab, mid: 0x8db6da, glow: 0xffe4be, cloud: .3, env: 1, exposure: .92, haze: .5, rays: .5 },
   city: { elev: .55, sun: 0x8fa8ff, sunI: .55, hemi: [0x5a6688, 0x40352e, 1.5], fog: 0x191b22, fogD: .0015, top: 0x05060a, mid: 0x14161d, glow: 0x5c4030, cloud: .35, env: 1.5, exposure: 1.2, night: true, haze: .5, rays: 0, wet: 1, rain: 1, grip: .95 },
@@ -339,7 +339,8 @@ export function buildWorld(st, p, oneWay, mood = 0) {
   const tun = new Uint8Array(n), tunnels = []; if (pass) for (const f of [.27, .56, .8]) { const a = n * f | 0, b = a + 26 + R() * 14 | 0; tunnels.push([a, b]); for (let i = a; i <= b; i++) tun[i] = 1; }
   // ---- terrain ----
   const COL = mesa ? [ROAD, 10.4, 12.6, 14.5, 16.5, 18.5, 21, 24, 28, 34, 44, 66, 110, 210, 380, 620] : city ? [ROAD, 10.4, 13, 17, 23, 32, 46, 68, 100, 150, 230, 360, 620] : [ROAD, 10.4, 12, 14.5, 17.5, 21, 25, 30, 36, 44, 54, 67, 83, 103, 128, 158, 192, 230, 270, 312, 358, 408, 465, 535, 620], m = COL.length, V = [], cliff = s => smooth(.36, .64, noise(s / 700, 3)), gorge = (s, side) => smooth(.4, .58, noise(s / 620 + st.seed, 5 + side * .35)) * smooth(250, 600, s); // 0 open desert, 1 walls close in
-  const bakes = [], landM = own(landMat(city ? 1.3 : 1.45, mesa, city, [rockT, turfT, rockC, turfC])); landM.side = THREE.DoubleSide; V.tex = own(grain(R));
+  const LAND = city ? 1.3 : T.snow ? 1.45 : coast ? (T.sunI < 2 ? 1.15 : .86) : pass ? 1.2 : 1.36; // how much light the ground throws back: dry grass must stay well below snow, or the whole picture looks bleached
+  const bakes = [], landM = own(landMat(LAND, mesa, city, [rockT, turfT, rockC, turfC])); landM.side = THREE.DoubleSide; V.tex = own(grain(R));
   for (const side of [-1, 1]) {
     const pos = new Float32Array(n * m * 3), nor = new Float32Array(n * m * 3), col = new Float32Array(n * m * 3), uv = new Float32Array(n * m * 2), rk = new Float32Array(n * m);
     for (let i = 0; i < n; i++) {
@@ -366,7 +367,7 @@ export function buildWorld(st, p, oneWay, mood = 0) {
       }
     }
     const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Color(), D = new THREE.Color(), get = (i, j, v) => v.fromArray(pos, (clamp(i, 0, n - 1) * m + clamp(j, 0, m - 1)) * 3), t = new THREE.Vector3();
-    const pal = (coast ? [0x7a7040, 0x535b34, 0x7d6450, 0xa58a6c] : pass ? [0x4e5a30, 0x38472a, 0x5a5b5e, 0x8c8c8c] : mesa ? [0xb0764a, 0x94603c, 0x94503a, 0xb27452] : [0x1b1c22, 0x15161b, 0x22232a, 0x22232a]).map(h => new THREE.Color(h)), snow = new THREE.Color(0xd2dae2), sand = new THREE.Color(coast ? 0x9a8262 : mesa ? 0xb88458 : 0x77736a), dry = new THREE.Color(coast ? 0xa08a50 : pass ? 0x7c7446 : 0x8a8450), P = new THREE.Vector3();
+    const pal = (coast ? [0x77704a, 0x4f5a36, 0x7d6652, 0xa58c70] : pass ? [0x4e5a30, 0x38472a, 0x5a5b5e, 0x8c8c8c] : mesa ? [0xb0764a, 0x94603c, 0x94503a, 0xb27452] : [0x1b1c22, 0x15161b, 0x22232a, 0x22232a]).map(h => new THREE.Color(h)), snow = new THREE.Color(0xd2dae2), sand = new THREE.Color(coast ? 0x9a8262 : mesa ? 0xb88458 : 0x77736a), dry = new THREE.Color(coast ? 0x96845a : pass ? 0x7c7446 : 0x8a8450), P = new THREE.Vector3();
     for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
       get(i, j + 1, A).sub(get(i, j - 1, t)); get(i + 1, j, B).sub(get(i - 1, j, t)); A.cross(B).normalize(); if (A.y < 0) A.negate(); const q = (i * m + j) * 3; A.toArray(nor, q); get(i, j, P);
       const v = fbm(P.x * .03, P.z * .03, 3), v2 = noise(P.x * .13, P.y * .3 + P.z * .13);
@@ -383,7 +384,7 @@ export function buildWorld(st, p, oneWay, mood = 0) {
       G.setIndex(ix); const me = new THREE.Mesh(G, mat); me.receiveShadow = true; me.castShadow = !city; g.add(me);
     });
   }
-  const ground = (row, side, off) => { row = clamp(row, 0, n - 2); const i = row | 0, f = row - i, { pos, nor, col } = V[side > 0 ? 1 : 0]; let j = 0; while (j < m - 2 && COL[j + 1] < off) j++; const u = clamp((off - COL[j]) / (COL[j + 1] - COL[j]), 0, 1), a = (i * m + j) * 3, b = a + m * 3, at = (q, k) => lerp(lerp(q[a + k], q[a + 3 + k], u), lerp(q[b + k], q[b + 3 + k], u), f), v = new THREE.Vector3(at(pos, 0), at(pos, 1), at(pos, 2)); v.up = [at(nor, 0), at(nor, 1), at(nor, 2)]; v.soil = [at(col, 0) * 1.35, at(col, 1) * 1.35, at(col, 2) * 1.35]; return v; };
+  const ground = (row, side, off) => { row = clamp(row, 0, n - 2); const i = row | 0, f = row - i, { pos, nor, col } = V[side > 0 ? 1 : 0]; let j = 0; while (j < m - 2 && COL[j + 1] < off) j++; const u = clamp((off - COL[j]) / (COL[j + 1] - COL[j]), 0, 1), a = (i * m + j) * 3, b = a + m * 3, at = (q, k) => lerp(lerp(q[a + k], q[a + 3 + k], u), lerp(q[b + k], q[b + 3 + k], u), f), v = new THREE.Vector3(at(pos, 0), at(pos, 1), at(pos, 2)); v.up = [at(nor, 0), at(nor, 1), at(nor, 2)]; v.soil = [at(col, 0) * LAND * .93, at(col, 1) * LAND * .93, at(col, 2) * LAND * .93]; return v; };
 
   // ---- baked daylight: rasterise the land into a height grid, then march it towards the sun and round the horizon ----
   let x0 = 1e9, x1 = -1e9, z0 = 1e9; for (const { pos } of V) for (let i = 0; i < pos.length; i += 3) { x0 = Math.min(x0, pos[i]); x1 = Math.max(x1, pos[i]); z0 = Math.min(z0, pos[i + 2]); }
@@ -574,7 +575,7 @@ export function buildWorld(st, p, oneWay, mood = 0) {
     rain = new (T.snow ? THREE.Points : THREE.LineSegments)(g, own(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: 0 }, o: { value: new THREE.Vector3() }, vel: { value: new THREE.Vector3() }, c: { value: new THREE.Color(T.night ? 0x9eb2e6 : 0xc8d2dc) } }, vertexShader: `attribute float e; uniform float t; uniform vec3 o,vel; varying float a; void main(){ vec3 b=vec3(40.,18.,40.), s=position${T.snow ? '+e*vec3(17.,7.,23.)+vec3(sin(t*.9+position.z),0.,cos(t*.7+position.x))*.5' : ''}, q=mod(s-vec3(0.,t*${F},0.)-o,b)-b*.5; q+=o; ${T.snow ? '' : 'q-=e*(vec3(0.,-26.,0.)-vel)*.016;'} vec4 m=viewMatrix*vec4(q,1.); a=smoothstep(1.,5.,-m.z)*(1.-e*${T.snow ? '.2' : '.7'}); gl_Position=projectionMatrix*m; ${T.snow ? 'gl_PointSize=clamp(46./-m.z,1.5,9.);' : ''} }`, fragmentShader: `uniform vec3 c; varying float a; void main(){ ${T.snow ? 'vec2 p=gl_PointCoord-.5; gl_FragColor=vec4(vec3(1.),a*.8*smoothstep(.25,.05,dot(p,p)));' : 'gl_FragColor=vec4(c,a*.3);'} }` }))); rain.frustumCulled = false; root.add(rain); }
   const lastCam = new THREE.Vector3();
   return {
-    root, T, sun, dome, ground, tunnelAt: s => tun[clamp(Math.round(s / STEP), 0, n - 1)],
+    root, T, sun, dome, ground, mesa, tunnelAt: s => tun[clamp(Math.round(s / STEP), 0, n - 1)],
     update(t, cam, s, dt) { WIND.value = t; if (solid.length && Math.abs(s - solidS) > 2) handOut(solidS = s, cam); if (rain) { const u = rain.material.uniforms; u.t.value = t; u.o.value.copy(cam); if (dt > 0) u.vel.value.copy(cam).sub(lastCam).divideScalar(dt).clampLength(0, 90); lastCam.copy(cam); } for (const [o, k, w] of spin) o.rotation[k] += w * dt; dome.position.copy(cam); dome.material.uniforms.t.value = t; if (sea) { sea.position.set(cam.x, 0, cam.z); sea.material.uniforms.t.value = t; } const far = city ? 1300 : 2300; for (const g of chunks) { const d = g.userData.s - s; g.visible = d > -420 && d < far; if (g.visible && g.userData.lod) for (const [im, a, b] of g.userData.lod) im.geometry = Math.abs(d) < 220 ? a : b; if (g.visible && g.userData.near) for (const im of g.userData.near) im.visible = Math.abs(d) < 330; } const k = CLOUD.k.value; k.x = t * .0022; k.y = t * .0011; },
     sunAt(s, x, z) { const f = clamp(s / STEP, 0, n - 1.001), i = f | 0, k = CLOUD.k.value, u = v => ((v % 1) + 1) % 1 * 256 | 0; return (1 - lerp(roadDark[i][0], roadDark[i + 1][0], f - i)) * (1 - k.z * smooth(.4, .62, cloudData[u(z * .00085 + k.y) * 256 + u(x * .00085 + k.x)] / 255)); },
     dispose() { trash.forEach(o => o.dispose()); },
