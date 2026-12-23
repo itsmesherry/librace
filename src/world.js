@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { STEP, ROAD, WALL, rng, noise, fbm, smooth, clamp, lerp, sample } from './sim.js';
+import { buildRing } from './circuit.js';
 
 const AZ = [.83, -.56]; // sun azimuth (x, z), shared by every stage so the fog glow can be a constant
 // Photographed skies (Poly Haven, CC0; see blender/scans.py). el = the real sun's height in degrees; the colours are measured from the photo, so fog, sea and far hills match it.
@@ -20,6 +21,7 @@ const SKIES = {
   wasteland_clouds: { el: 7.4, hor: [.863, .990, .950], mid: [.748, 1.224, 1.532], top: [.280, .580, .911] },
 };
 export const THEMES = {
+  ring: { elev: .9, photo: ['kloofendal_48d_partly_cloudy', .4, [.92, 1, 1.02]], sun: 0xfff3e0, sunI: 4.4, hemi: [0xc4dcf4, 0x7e8488, 1.9], fog: 0xb6d0e2, fogD: .00042, cloud: .35, haze: .5, rays: .35, env: 1, exposure: .9 },
   coast: { elev: .2, photo: ['belfast_sunset', .4, [1.05, 1, .92]], sun: 0xffb673, sunI: 4.6, hemi: [0xd8c4cf, 0x7a6248, 1.5], fog: 0xe0a184, fogD: .00052, top: 0x2b4f8c, mid: 0xc98f92, glow: 0xffa04d, cloud: .55, haze: .62, rays: 1, env: .95, exposure: .95, tint: [.98, 1.015, 1] },
   pass: { wood: 1, elev: .62, photo: ['sunflowers', .42, [.95, 1, 1.12]], sun: 0xfff1d8, sunI: 4.4, hemi: [0xd2e0f2, 0x7c8078, 2.0], fog: 0xaec6de, fogD: .0006, top: 0x1d56a8, mid: 0x86b3de, glow: 0xfff3da, cloud: .5, haze: .42, rays: .55, tint: [1.03, 1, .97], env: .85, exposure: .78 },
   mesa: { elev: .5, photo: ['rustig_koppie', .2, [1.22, 1, .76]], sun: 0xffefd6, sunI: 4.7, hemi: [0xbcd2ee, 0x9a6040, 1.7], fog: 0xd8bfa6, fogD: .0004, top: 0x1f5cab, mid: 0x8db6da, glow: 0xffe4be, cloud: .3, env: 1, exposure: .92, haze: .5, rays: .5 },
@@ -49,6 +51,10 @@ export const MOODS = {
     { name: 'Clear night', wet: 0, rain: 0, grip: 1, fog: 0x12151d, fogD: .0009, cloud: .1, haze: .35, env: 1.3 },
     { name: 'Blue hour', photo: ['industrial_sunset', .1, [.9, .85, 1.25]], wet: .6, rain: 0, grip: .97, sun: 0xb8b4e8, sunI: .9, hemi: [0x7c8cd0, 0x5a4454, 2], fog: 0x39406c, fogD: .0009, top: 0x131f4c, mid: 0x4a4f86, glow: 0xd07a78, cloud: .5, env: 1.3, exposure: 1.1 },
     { name: 'Grey dawn', photo: ['mud_road', .3], night: false, wet: 1, rain: 1, grip: .92, elev: .4, sun: 0xe2dccf, sunI: 1.5, hemi: [0xa4b0be, 0x5c5a5a, 2.1], fog: 0x8c97a2, fogD: .0014, top: 0x54636f, mid: 0x8594a0, glow: 0xc8b49c, cloud: 1.1, haze: .75, env: .9, exposure: .95 }],
+  ring: [{ name: 'Clear day' },
+    { name: 'Golden evening', photo: ['belfast_sunset', .4, [1.05, 1, .92]], elev: .24, sun: 0xffb673, sunI: 4.6, hemi: [0xd8c4cf, 0x806c54, 1.5], fog: 0xe0a184, fogD: .00055, cloud: .5, haze: .6, rays: 1, env: .95, exposure: .9 },
+    { name: 'Floodlights', ...NIGHT, high: 1, sun: 0xe6eeff, sunI: 3, hemi: [0x66708c, 0x303236, 1.1], fog: 0x10172a, fogD: .0007, cloud: .3 },
+    { name: 'Heavy rain', photo: ['overcast_soil', .16, [.92, 1, 1.08]], elev: .5, sun: 0xcad6e0, sunI: 1, hemi: [0xa9b6c2, 0x5a564a, 2.2], fog: 0x77848e, fogD: .0015, cloud: 1.3, haze: .75, rays: 0, wet: 1, rain: 1, grip: .9, env: .9, exposure: 1.1 }],
   mesa: [{ name: 'High sun' },
     { name: 'Red dusk', photo: ['wasteland_clouds', .3, [1.7, .8, .55]], elev: .15, sun: 0xff9250, sunI: 4.8, hemi: [0xc4a4bc, 0x7c4a38, 1.4], fog: 0xd68a62, fogD: .00045, top: 0x2f3f80, mid: 0xc97c70, glow: 0xff8a3c, cloud: .55, haze: .55, rays: 1 },
     { name: 'Dust storm', photo: null, elev: .5, sun: 0xffcf96, sunI: 2.1, hemi: [0xd8b48c, 0x8c5c3c, 2], fog: 0xc09468, fogD: .0036, top: 0xa88258, mid: 0xbc9266, glow: 0xffd8a0, cloud: .9, haze: .93, rays: .2, grip: .95, env: .85 },
@@ -78,7 +84,7 @@ THREE.ShaderChunk.fog_vertex = THREE.ShaderChunk.fog_vertex.replace('vFogDepth =
 THREE.ShaderChunk.fog_pars_fragment = THREE.ShaderChunk.fog_pars_fragment.replace('varying float vFogDepth;', 'varying float vFogDepth; varying vec3 vFogV;');
 THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix(', 'fogFactor = max(fogFactor, .62 * smoothstep(-6., -75., dot(viewMatrix[1].xyz, vFogV)) * (1. - exp(-vFogDepth * abs(fogDensity) * 6.)));\n vec3 air = 1. - pow(vec3(1. - min(fogFactor, .999)), vec3(.82, 1., 1.28));\n gl_FragColor.rgb = mix(').replace('mix( gl_FragColor.rgb, fogColor, fogFactor )', `mix( gl_FragColor.rgb, fogColor * (1. + vec3(.55,.3,.08) * pow(max(0., dot(normalize(vFogV), normalize((viewMatrix * vec4(sign(fogDensity) * ${AZ[0]}, .08, sign(fogDensity) * ${AZ[1]}, 0.)).xyz))), 6.)), air )`);
 
-function canvas(w, h, draw, opt = {}) {
+export function canvas(w, h, draw, opt = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = opt.clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.anisotropy = 16; if (!opt.data) t.colorSpace = THREE.SRGBColorSpace; return t;
 }
@@ -101,7 +107,7 @@ function roadTexture(st, R, oneWay, snow) { // 1024 px across the road = 2 * ROA
 }
 const grain = R => canvas(512, 512, (x, w, h) => { const im = x.createImageData(w, h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const u = i / w * 16, v = j / h * 16, bl = smooth(.7, 1, i / w), bm = smooth(.7, 1, j / h); const f = (a, b) => fbm(a, b, 5); let q = lerp(lerp(f(u, v), f(u - 16, v), bl), lerp(f(u, v - 16), f(u - 16, v - 16), bl), bm); q = clamp(130 + q * 120 + (R() - .5) * 34, 0, 255); const o = (j * w + i) * 4; im.data[o] = im.data[o + 1] = im.data[o + 2] = q; im.data[o + 3] = 255; } x.putImageData(im, 0, 0); });
 
-function sky(T, sun) {
+export function sky(T, sun) {
   const c = h => new THREE.Color(h);
   if (T.photo) { const [f, gain, tint = [1, 1, 1]] = T.photo; return new THREE.Mesh(new THREE.SphereGeometry(3500, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { map: { value: skyT[f] }, k: { value: new THREE.Vector3(...tint).multiplyScalar(gain) }, hor: { value: c(T.fog) }, a0: { value: Math.atan2(sun.z, sun.x) }, hz: { value: T.haze ?? .5 }, sun: { value: sun }, t: { value: 0 } },
@@ -135,15 +141,16 @@ const FAR = {
   salt: (x, z, r) => (70 + 620 * ridged(x / 1500 + 8, z / 1500 + 2, 6) * smooth(.34, .62, fbm(x / 2600 + 20, z / 2600 + 20, 2)) + 110 * ridged(x / 330, z / 330, 4)) * smooth(2200, 3000, r),
   via: (x, z, r) => (130 + 420 * ridged(x / 1700 + 6, z / 1700, 5) + 120 * fbm(x / 400, z / 400, 4)) * smooth(1700, 2900, r),
   corniche: (x, z, r) => (820 * ridged(x / 1500 + 4, z / 1500 + 2, 6) + 260 * fbm(x / 420, z / 420, 4)) * smooth(1700, 2700, r) * smooth(.62, .1, x / r) * (z > 0 ? 1 : lerp(1, .55, smooth(-.2, .5, x / r))),
+  ring: (x, z, r) => (420 * fbm(x / 1100 + 9, z / 1100 + 4, 5) ** 1.5 + 120 * ridged(x / 700, z / 700, 4)) * smooth(1700, 2700, r),
   pass: (x, z, r) => (1050 * ridged(x / 1900 + 3, z / 1900, 7) + 330 * ridged(x / 420, z / 420, 4)) * smooth(1700, 2700, r) + 90 * fbm(x / 300, z / 300, 3),
   coast: (x, z, r) => (760 * ridged(x / 1500 + 4, z / 1500, 5) + 240 * fbm(x / 500, z / 500, 4)) * smooth(1700, 2900, r) * smooth(.42, -.25, x / r),
   mesa: (x, z, r) => { const q = fbm(x / 620 + 60, z / 620 + 60, 4) + (ridged(x / 160, z / 160, 2) - .4) * .035; return (330 * smooth(.53, .56, q) + 170 * smooth(.49, .515, q) + 90 * smooth(.38, .5, q)) * smooth(1700, 2300, r) + 60 * fbm(x / 200, z / 200, 3); },
   city: (x, z, r) => { const c = Math.floor(Math.atan2(z, x) * 42), k = noise(c * 7.31 + 500, 3.7), b = fbm(x / 1500 + 40, z / 1500 + 40, 2); return r > 2100 ? 60 + 620 * k * k * smooth(.35, .62, b) * (r < 2700 ? .7 : 1) : 0; },
 };
-function range(st, T, sun, own, rockT) {
+export function range(st, T, sun, own, rockT) {
   const look = st.look || st.id, flip = st.rev ? -1 : 1;
-  const NA = 640, NR = 15, H = (x, z, r) => FAR[look](x * flip, z * flip, r), g = new THREE.Group(), sunC = new THREE.Color(T.sun).multiplyScalar(T.sunI / Math.PI), h0 = new THREE.Color(T.hemi[0]).multiplyScalar(T.hemi[2] / Math.PI), h1 = new THREE.Color(T.hemi[1]).multiplyScalar(T.hemi[2] / Math.PI);
-  const [lo, hi, rk, rk2] = { pass: [0x33472c, 0x54603a, 0x55585c, 0x7c8086], coast: [0x5c5c34, 0x7c7446, 0x7a6350, 0x9a8264], mesa: [0x9a6844, 0xb48458, 0x8c4228, 0xb86a40], city: [0x14161e, 0x1c1e28, 0x1a1c26, 0x242632], timber: [0x2e4226, 0x46562e, 0x3c4a30, 0x5a5e48], salt: [0x8c7a6c, 0xb0a090, 0x6c6068, 0x94828a], via: [0x3c4a34, 0x5c6240, 0x4c4c4a, 0x74706a], corniche: [0x66703c, 0x8a8450, 0x9a8c74, 0xc4b696] }[look].map(q => new THREE.Color(q)), snow = new THREE.Color(0xe6edf5);
+  const NA = 640, NR = 15, H = (x, z, r) => FAR[look](x * flip, z * flip, r), g = new THREE.Group(), sunC = new THREE.Color(T.sun).multiplyScalar(T.high ? .12 : T.sunI / Math.PI), h0 = new THREE.Color(T.hemi[0]).multiplyScalar(T.hemi[2] / Math.PI), h1 = new THREE.Color(T.hemi[1]).multiplyScalar(T.hemi[2] / Math.PI);
+  const [lo, hi, rk, rk2] = { pass: [0x33472c, 0x54603a, 0x55585c, 0x7c8086], coast: [0x5c5c34, 0x7c7446, 0x7a6350, 0x9a8264], mesa: [0x9a6844, 0xb48458, 0x8c4228, 0xb86a40], city: [0x14161e, 0x1c1e28, 0x1a1c26, 0x242632], timber: [0x2e4226, 0x46562e, 0x3c4a30, 0x5a5e48], salt: [0x8c7a6c, 0xb0a090, 0x6c6068, 0x94828a], via: [0x3c4a34, 0x5c6240, 0x4c4c4a, 0x74706a], corniche: [0x66703c, 0x8a8450, 0x9a8c74, 0xc4b696], ring: [0x33472a, 0x4c5c34, 0x46543a, 0x5c6648] }[look].map(q => new THREE.Color(q)), snow = new THREE.Color(0xe6edf5);
   const pos = new Float32Array(NA * NR * 3), col = new Float32Array(NA * NR * 3), uv = new Float32Array(NA * NR * 2), N = new THREE.Vector3(), C = new THREE.Color(), D = new THREE.Color();
   for (let a = 0; a < NA; a++) for (let j = 0; j < NR; j++) {
     const w = a / NA * Math.PI * 2, r = 1700 + 1700 * j / (NR - 1), x = Math.cos(w) * r, z = Math.sin(w) * r, y = H(x, z, r), e = 14, q = (a * NR + j) * 3;
@@ -189,13 +196,13 @@ function ocean(T, sun) {
 
 // ---- art baked by blender/nature.py ----
 const tl = new THREE.TextureLoader(), pic = f => tl.loadAsync(new URL(`../models/${f}`, import.meta.url).href), tile = async f => { const q = await pic(f); q.wrapS = q.wrapT = THREE.RepeatWrapping; q.anisotropy = 8; return q; };
-const bc3 = async (f, w, H = w / 2) => { // GPU block compression with every mip level (blender/plants.py)
+export const bc3 = async (f, w, H = w / 2) => { // GPU block compression with every mip level (blender/plants.py)
   const d = new Uint8Array(await new Response((await fetch(new URL(`../models/${f}.bc3.gz`, import.meta.url))).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), mips = []; let h = H, o = 0;
   for (let W = w; ; W /= 2, h /= 2) { const l = W * h; mips.push({ data: d.subarray(o, o += l), width: W, height: h }); if (h <= 4) break; }
   const q = new THREE.CompressedTexture(mips, w, H, THREE.RGBA_S3TC_DXT5_Format); q.minFilter = THREE.LinearMipmapLinearFilter; q.magFilter = THREE.LinearFilter; q.anisotropy = 4; q.needsUpdate = true; return q; };
 const [placeT, PLACE] = await Promise.all([bc3('b_place', 4096, 4096), new GLTFLoader().loadAsync(new URL('../models/places.glb', import.meta.url).href).then(({ scene }) => Object.fromEntries(scene.children.map(o => { const g = o.geometry, h = { pier: -36, pylon: -30 }[o.name]; if (h) g.translate(0, h, 0); return [o.name, g]; })))]); placeT.colorSpace = THREE.SRGBColorSpace; // blender/places.py
-const scan = {}, skyT = {}, SURF = {}, PLANT = {}, NEAR3 = {}, WALL_T = []; // GPU copies are dropped with each road and come back by themselves when a road needs them again
-const [tarT, conT, paveT, wearT, aspT, seaT, railT, zincT, builtT, BUILT] = await Promise.all([tile('s_tarred_gravel.png'), tile('s_concrete.png'), tile('s_paving.png'), tile('s_wear.png'), tile('s_asphalt.png'), tile('s_water.png'), tile('t_rail.png'), tile('s_rail.png'), bc3('b_road', 4096, 4096), new GLTFLoader().loadAsync(new URL('../models/roadside.glb', import.meta.url).href).then(({ scene }) => Object.fromEntries(scene.children.map(o => (o.geometry.userData.id = o.name, [o.name, o.geometry])))), ...['rock_face_03', 'rock_08', 'cliff_side', 'withered_grass', 'sparse_grass', 'snow_02', 'dry_ground_rocks'].flatMap(n => [tile(`s_${n}.png`).then(q => { scan[n] = [q, scan[n]?.[1]]; }), tile(`c_${n}.jpg`).then(q => { scan[n] = [scan[n]?.[0], q]; })]),
+export const scan = {}, skyT = {}, SURF = {}, PLANT = {}, NEAR3 = {}, WALL_T = []; // GPU copies are dropped with each road and come back by themselves when a road needs them again
+export const [tarT, conT, paveT, wearT, aspT, seaT, railT, zincT, builtT, BUILT] = await Promise.all([tile('s_tarred_gravel.png'), tile('s_concrete.png'), tile('s_paving.png'), tile('s_wear.png'), tile('s_asphalt.png'), tile('s_water.png'), tile('t_rail.png'), tile('s_rail.png'), bc3('b_road', 4096, 4096), new GLTFLoader().loadAsync(new URL('../models/roadside.glb', import.meta.url).href).then(({ scene }) => Object.fromEntries(scene.children.map(o => (o.geometry.userData.id = o.name, [o.name, o.geometry])))), ...['rock_face_03', 'rock_08', 'cliff_side', 'withered_grass', 'sparse_grass', 'snow_02', 'dry_ground_rocks'].flatMap(n => [tile(`s_${n}.png`).then(q => { scan[n] = [q, scan[n]?.[1]]; }), tile(`c_${n}.jpg`).then(q => { scan[n] = [scan[n]?.[0], q]; })]),
   ...Object.keys(SKIES).map(n => pic(`sky_${n}.jpg`).then(q => { q.wrapS = THREE.RepeatWrapping; skyT[n] = q; })), ...['pass', 'coast', 'mesa', 'wood', 'corniche'].map(n => Promise.all([bc3(`p_${n}`, n === 'corniche' ? 4096 : 8192), bc3(`n_${n}`, n === 'corniche' ? 2048 : 4096)]).then(q => { PLANT[n] = q; })), ...['pass', 'coast'].map(n => Promise.all([bc3(`b_${n}`, 2048), fetch(new URL(`../models/b_${n}.json`, import.meta.url)).then(q => q.json())]).then(q => { q[0].colorSpace = THREE.SRGBColorSpace; NEAR3[n] = q; })), ...[0, 1, 2, 3].map(k => Promise.all([pic(`f_${k}.webp`), pic(`g_${k}.webp`)]).then(q => { q[0].colorSpace = THREE.SRGBColorSpace; q.forEach(o => { o.anisotropy = 8; }); WALL_T[k] = q; }))]);
 for (const [k, a, b] of [['coast', 'rock_face_03', 'withered_grass'], ['pass', 'rock_08', 'sparse_grass'], ['snow', 'rock_08', 'snow_02'], ['mesa', 'cliff_side', 'dry_ground_rocks'], ['city', 'rock_08', 'dry_ground_rocks']]) SURF[k] = [scan[a][0], scan[b][0], scan[a][1], scan[b][1]];
 railT.colorSpace = builtT.colorSpace = THREE.SRGBColorSpace; for (const [q] of Object.values(PLANT)) q.colorSpace = THREE.SRGBColorSpace;
@@ -241,9 +248,9 @@ function wallMat(k, lit) {
 // Relief textures hold brightness in R and the normal in GB; bump() tilts the shading normal using the uv's own direction on screen.
 const BUMP = 'vec3 bump(vec3 N, vec2 n, vec2 uv, vec3 P){ vec3 px=dFdx(P), py=dFdy(P), a=cross(py,N), b=cross(N,px); vec2 ux=dFdx(uv), uy=dFdy(uv); vec3 T=a*ux.x+b*uy.x, B=a*ux.y+b*uy.y; float d=max(dot(T,T),dot(B,B)); return normalize(N+(T*n.x+B*n.y)*(d==0.?0.:inversesqrt(d))); }\n';
 // l holds baked darkness: x = sun blocked by the landscape, y = sky blocked. Meshes without it read 0, fully lit. Clouds drift over everything as a second, moving shadow.
-const CLOUD = { tex: { value: null }, k: { value: new THREE.Vector3() } }, SHADE = `float cs=1.-uCk.z*smoothstep(.4,.62,texture2D(uCl,vW*.00085+uCk.xy).r), sv=max(0.,1.-vL.x)*cs; reflectedLight.directDiffuse*=sv; reflectedLight.indirectDiffuse*=(1.-vL.y*.75)*(1.+.3*(1.-sv));`;
-const FOOT = { t: { value: null }, k: { value: new THREE.Vector4() } }; // where plants and stones stand: 2 m squares of shade and leaf litter that the ground is drawn with
-const relief = (m, key, uni, vs, map, normal, light = '') => { m.customProgramCacheKey = () => key; m.onBeforeCompile = s => {
+export const CLOUD = { tex: { value: null }, k: { value: new THREE.Vector3() } }, SHADE = `float cs=1.-uCk.z*smoothstep(.4,.62,texture2D(uCl,vW*.00085+uCk.xy).r), sv=max(0.,1.-vL.x)*cs; reflectedLight.directDiffuse*=sv; reflectedLight.indirectDiffuse*=(1.-vL.y*.75)*(1.+.3*(1.-sv));`;
+export const FOOT = { t: { value: null }, k: { value: new THREE.Vector4() } }; // where plants and stones stand: 2 m squares of shade and leaf litter that the ground is drawn with
+export const relief = (m, key, uni, vs, map, normal, light = '') => { m.customProgramCacheKey = () => key; m.onBeforeCompile = s => {
   for (const k in uni) s.uniforms[k] = { value: uni[k] }; s.uniforms.uCl = CLOUD.tex; s.uniforms.uCk = CLOUD.k; s.uniforms.uFt = FOOT.t; s.uniforms.uFk = FOOT.k; const std = s.fragmentShader.includes('directSpecular *') || m.isMeshStandardMaterial;
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 l; varying vec2 vL, vW;' + (vs ? 'attribute float k; varying float vK, vY; varying vec2 vG;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\nvL = l;' + (vs ? 'vK = k; vG = uv; vY = position.y;' : '')).replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 q = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\n q = instanceMatrix * q;\n#endif\n vW = (modelMatrix * q).xz; }');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vL, vW; uniform sampler2D uCl, uFt; uniform vec3 uCk; uniform vec4 uFk;' + (vs ? 'varying float vK, vY; varying vec2 vG;' : '') + Object.keys(uni).map(k => `uniform sampler2D ${k};`).join('') + BUMP).replace('#include <map_fragment>', map).replace('#include <normal_fragment_maps>', normal).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SHADE + (std ? 'reflectedLight.directSpecular*=sv; reflectedLight.indirectSpecular*=1.-vL.y*.8;' : '') + light);
@@ -282,7 +289,7 @@ const saltMat = (T, saltT, turfT) => relief(new THREE.MeshStandardMaterial({ sid
    `normal=normalize(mix(bump(normal,(s1.gb-.5)*.9*(1.-e)*exp(-D/160.),vW,-vViewPosition),normal,water)); roughnessFactor=mix(mix(.92,.5,damp),.03,water); metalnessFactor=0.;`, `reflectedLight.indirectSpecular*=mix(.25,1.6,water); reflectedLight.indirectDiffuse*=mix(1.,.62,vK);`);
 // Scanned plants (Poly Haven, CC0; see blender/plants.py): one upright card each that turns to face whoever is looking, camera or sun, and blends the two nearest of 16 photos.
 // Rows: [bottom of the row in the atlas, its height, width m, height m, size in the game].
-const ROWS = {
+export const ROWS = {
   wood: [[.75, .25, 5.09, 8.91, 1.25], [.5, .25, 2.97, 14.5, 1.3, .48], [.25, .25, 3.01, 14.67, 1.15, .59], [.125, .125, 3.12, .63, 1.3], [0, .125, 2.39, .52, 1.4]],
   corniche: [[.75, .25, 10.48, 10.76, 1], [.5, .25, 2.65, 10.45, 1], [.25, .25, 6.02, 8.48, 1.05], [.125, .125, 2.19, 2.36, .75], [0, .125, 2.39, .52, 1.4]], // stone pine, cypress, palm
   pass: [[.75, .25, 5.09, 8.91, 1.25], [.5, .25, 4.13, 7.87, 1.35], [.25, .25, 4.4, 5.97, 1.4], [.125, .125, 2.19, 2.36, .7], [0, .125, 2.39, .52, 1.3]],
@@ -296,8 +303,8 @@ const TURN = `mat3 iM = mat3(instanceMatrix); vec3 iC = instanceMatrix[3].xyz, t
   { float g = uT * 1.3 + iC.x * .07 + iC.z * .05, a = min(position.y, 6.) * position.y * .0022 * (.6 + sin(g * .37)); transformed += rl * a * (sin(g) + .5 * sin(g * 2.7 + position.x)); } // wind
   vG = vec4(soil, root.z); vN = near3 > .5 && projectionMatrix[3][3] < .5 && projectionMatrix[1][1] < 3. ? 1. - smoothstep(28., 36., length(toC)) : 0.; if (vN > .99) transformed = vec3(0.);`;
 const PICK0 = 'vec4 pc = mix(texture2D(plantT, vP.xz), texture2D(plantT, vP.yz), vP.w); vec2 lx = dFdx(vP.xz) * vec2(8192., 4096.), ly = dFdy(vP.xz) * vec2(8192., 4096.); float far = .5 * log2(max(dot(lx, lx), dot(ly, ly)));'; // far = how many times over the photo has been halved
-const WIND = { value: 0 };
-function plantMats(tex, nrm, snow) {
+export const WIND = { value: 0 };
+export function plantMats(tex, nrm, snow) {
   const PICK = PICK0.replaceAll('8192.', tex.image.width + '.').replaceAll('4096.', tex.image.height + '.'), size = tex.image.width === 8192 ? '' : 'h';
   const V = s => { s.uniforms.plantT = { value: tex }; s.uniforms.plantN = { value: nrm }; s.uniforms.uT = WIND; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 vP; varying vec3 vR, vD; varying float vS, vH; varying vec4 vG; varying float vN; attribute vec3 root, soil; attribute float wide, near3; uniform float uT;').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + TURN); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vP; varying vec3 vR, vD; varying float vS, vH; varying vec4 vG; varying float vN; uniform sampler2D plantT, plantN;'); };
   const m = new THREE.MeshLambertMaterial({ alphaToCoverage: true, side: THREE.DoubleSide }), d = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); m.customProgramCacheKey = () => 'plant' + snow + size; d.customProgramCacheKey = () => 'plantD' + size;
@@ -333,7 +340,7 @@ function solidMat(tex, snow) {
        { vec3 L = directionalLights[0].direction; float back = max(0., dot(-normalize(vViewPosition), L)); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.1, 1.1, .6) * directionalLights[0].color * vA.x * (.12 + .3 * back * back * back); }
       #endif`); }; return m;
 }
-function card([v, h, w, H, k, bare]) { // bare = where the crown starts on a tall trunk: below it only a narrow strip is drawn, not the empty air beside it
+export function card([v, h, w, H, k, bare]) { // bare = where the crown starts on a tall trunk: below it only a narrow strip is drawn, not the empty air beside it
   const part = (x, a, b) => { const q = new THREE.PlaneGeometry(w * k * x, H * k * (b - a)).translate(0, H * k * (a + b) / 2, 0), u = q.attributes.uv; for (let i = 0; i < 4; i++) u.setXY(i, .5 + (u.getX(i) - .5) * x, a + (b - a) * u.getY(i)); return q; };
   const g = bare ? mergeGeometries([part(1, bare, 1), part(.34, 0, bare)]) : part(1, 0, 1), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setY(i, v + h * (.004 + .992 * u.getY(i))); g.userData.tall = H * k; g.userData.wide = w * k; g.setAttribute('wide', new THREE.Float32BufferAttribute(Array(u.count).fill(H * k * .6), 1)); return g; }
 const skin = g => { const p = g.attributes.position, uv = [], k = []; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); uv.push((x + z * .8) / 6, (y + z * .3) / 6); k.push(1); } g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('k', new THREE.Float32BufferAttribute(k, 1)); return g; }; // dresses any rock shape for landMat
@@ -384,14 +391,28 @@ function flocks(st, own, T, n, ground, tun, R) {
 }
 
 const MOSS = new THREE.Color(.70, .78, .56);
-export function buildWorld(st, p, oneWay, mood = 0) {
-  const look = st.look || st.id, timber = look === 'timber', salt = look === 'salt', via = look === 'via', corn = look === 'corniche', flip = st.rev ? -1 : 1, T = { night: false, rays: 1, wet: 0, grip: 1, tint: null, ...THEMES[st.id], ...THEMES[look], ...MOODS[look][mood] }, mesa = st.id === 'mesa', lit = T.night && st.id !== 'city', R = rng(st.seed + 5), root = new THREE.Group(), trash = [], city = st.id === 'city', coast = st.id === 'coast', pass = st.id === 'pass', bay = coast ? flip : 1; // bay: which side the sea is on. Driven the other way, a road has it on the left and the sun behind
-  T.fogD *= flip;
+export function clouds() { // one drifting cloud map, shared by every road
+  if (!cloudData) { const N = 256, f = (a, b) => fbm(a, b, 4); cloudData = new Uint8Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const u = i / 32, v = j / 32, a = smooth(.7, 1, i / N), b = smooth(.7, 1, j / N); cloudData[j * N + i] = 255 * lerp(lerp(f(u, v), f(u - 8, v), a), lerp(f(u, v - 8), f(u - 8, v - 8), a), b); } const c = new THREE.DataTexture(cloudData, N, N, THREE.RedFormat); c.wrapS = c.wrapT = THREE.RepeatWrapping; c.magFilter = THREE.LinearFilter; c.minFilter = THREE.LinearMipmapLinearFilter; c.generateMipmaps = true; c.needsUpdate = true; CLOUD.tex.value = c; }
+}
+export const cloudAt = (x, z) => { const k = CLOUD.k.value, u = v => ((v % 1) + 1) % 1 * 256 | 0; return 1 - k.z * smooth(.4, .62, cloudData[u(z * .00085 + k.y) * 256 + u(x * .00085 + k.x)] / 255); };
+export function rainfall(T, R, own) { // streaks or flakes in a box that wraps round the camera
+  const N = 1400, a = new Float32Array(N * 6), e = new Float32Array(N * 2); for (let i = 0; i < N; i++) { const x = R() * 40, y = R() * 18, z = R() * 40; a.set([x, y, z, x, y, z], i * 6); e[i * 2 + 1] = 1; } const g = own(new THREE.BufferGeometry()), F = T.snow ? '3.2' : '26.'; g.setAttribute('position', new THREE.BufferAttribute(a, 3)); g.setAttribute('e', new THREE.BufferAttribute(e, 1));
+  const rain = new (T.snow ? THREE.Points : THREE.LineSegments)(g, own(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: 0 }, o: { value: new THREE.Vector3() }, vel: { value: new THREE.Vector3() }, c: { value: new THREE.Color(T.night ? 0x9eb2e6 : 0xc8d2dc) } }, vertexShader: `attribute float e; uniform float t; uniform vec3 o,vel; varying float a; void main(){ vec3 b=vec3(40.,18.,40.), s=position${T.snow ? '+e*vec3(17.,7.,23.)+vec3(sin(t*.9+position.z),0.,cos(t*.7+position.x))*.5' : ''}, q=mod(s-vec3(0.,t*${F},0.)-o,b)-b*.5; q+=o; ${T.snow ? '' : 'q-=e*(vec3(0.,-26.,0.)-vel)*.016;'} vec4 m=viewMatrix*vec4(q,1.); a=smoothstep(1.,5.,-m.z)*(1.-e*${T.snow ? '.2' : '.7'}); gl_Position=projectionMatrix*m; ${T.snow ? 'gl_PointSize=clamp(46./-m.z,1.5,9.);' : ''} }`, fragmentShader: `uniform vec3 c; varying float a; void main(){ ${T.snow ? 'vec2 p=gl_PointCoord-.5; gl_FragColor=vec4(vec3(1.),a*.8*smoothstep(.25,.05,dot(p,p)));' : 'gl_FragColor=vec4(c,a*.3);'} }` }))); rain.frustumCulled = false;
+  const last = new THREE.Vector3(); rain.userData.follow = (t, cam, dt) => { const u = rain.material.uniforms; u.t.value = t; u.o.value.copy(cam); if (dt > 0) u.vel.value.copy(cam).sub(last).divideScalar(dt).clampLength(0, 90); last.copy(cam); }; return rain;
+}
+export function lightOf(st, mood) { // the region's look with this mood's changes, colours measured from the sky photo
+  const look = st.look || st.id, T = { night: false, rays: 1, wet: 0, grip: 1, tint: null, ...THEMES[st.id], ...THEMES[look], ...MOODS[look][mood] };
   if (T.photo) { const [f, gain, tint = [1, 1, 1]] = T.photo, s = SKIES[f]; for (const [k, q] of [['fog', 'hor'], ['mid', 'mid'], ['top', 'top']]) T[k] = new THREE.Color(...s[q].map((v, i) => v * tint[i] * gain)); if (s.el) T.elev = Math.max(.15, Math.tan(s.el * Math.PI / 180));
     if (!T.night && T.sunI > 2) T.sunI *= 1.14;
     if (!T.night) { // fill light measured from the photo: what the sky gives from above, and what sunlit ground throws back up
       const up = T.mid.clone().lerp(T.top, .4); up.lerp(new THREE.Color().setScalar(up.r * .3 + up.g * .6 + up.b * .1), T.sunI > 2 && T.elev > .3 ? .2 : .5).multiplyScalar(Math.PI * (T.sunI > 2 && T.elev > .3 ? .8 : 1.1)); const was = T.hemi, floor = (T.sunI > 2 && T.elev > .3 ? .42 : .55) * was[2], e = Math.max(up.r, up.g, up.b); if (e < floor) up.multiplyScalar(floor / e);
       const g = new THREE.Color(was[1]), gl = Math.max(g.r, g.g, g.b), k = T.elev / Math.hypot(1, T.elev) * T.sunI; T.hemi = [up, new THREE.Color(T.sun).multiplyScalar(k).add(up).multiply(g.multiplyScalar(.26 / gl)), 1]; } }
+  return T;
+}
+export function buildWorld(st, p, oneWay, mood = 0) {
+  if (st.points) return buildRing(st, p, mood);
+  const look = st.look || st.id, timber = look === 'timber', salt = look === 'salt', via = look === 'via', corn = look === 'corniche', flip = st.rev ? -1 : 1, T = lightOf(st, mood), mesa = st.id === 'mesa', lit = T.night && st.id !== 'city', R = rng(st.seed + 5), root = new THREE.Group(), trash = [], city = st.id === 'city', coast = st.id === 'coast', pass = st.id === 'pass', bay = coast ? flip : 1; // bay: which side the sea is on. Driven the other way, a road has it on the left and the sun behind
+  T.fogD *= flip;
   const [rockT, turfT, rockC, turfC] = SURF[st.id === 'pass' && T.snow ? 'snow' : st.id];
   const sun = new THREE.Vector3(AZ[0] * flip, T.elev, AZ[1] * flip).normalize(), own = o => (trash.push(o), o);
   const dome = sky(T, sun); dome.frustumCulled = false; dome.renderOrder = 10; root.add(dome); own(dome.geometry); own(dome.material); if (T.photo) own(skyT[T.photo[0]]); for (const q of [rockT, turfT, rockC, turfC]) own(q); if (!T.mist) dome.add(range(st, T, sun, own, rockT));
@@ -469,7 +490,7 @@ export function buildWorld(st, p, oneWay, mood = 0) {
   if (!city) for (const { pos, lit } of V) for (let q = 0; q < n * m; q++) { const x = pos[q * 3], y = pos[q * 3 + 1], z = pos[q * 3 + 2]; lit[q * 2] = T.night ? 0 : sunDark(x, y, z); lit[q * 2 + 1] = skyDark(x, y, z); }
   for (const G of bakes) { const [lit, a, b] = G.userData.lit; G.setAttribute('l', new THREE.BufferAttribute(lit.slice(a * m * 2, (b + 1) * m * 2), 2)); delete G.userData.lit; }
   const roadDark = Array.from({ length: n }, (_, i) => city ? [0, 0] : tun[i] === 2 ? [.25, .5] : tun[i] === 3 ? [.3, .5] : tun[i] ? [2, .55] /* past 1 means: under tunnel lamps */ : [T.night ? 0 : sunDark(p.x[i], p.y[i], p.z[i]), skyDark(p.x[i], p.y[i], p.z[i])]);
-  if (!cloudData) { const N = 256, f = (a, b) => fbm(a, b, 4); cloudData = new Uint8Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const u = i / 32, v = j / 32, a = smooth(.7, 1, i / N), b = smooth(.7, 1, j / N); cloudData[j * N + i] = 255 * lerp(lerp(f(u, v), f(u - 8, v), a), lerp(f(u, v - 8), f(u - 8, v - 8), a), b); } const c = new THREE.DataTexture(cloudData, N, N, THREE.RedFormat); c.wrapS = c.wrapT = THREE.RepeatWrapping; c.magFilter = THREE.LinearFilter; c.minFilter = THREE.LinearMipmapLinearFilter; c.generateMipmaps = true; c.needsUpdate = true; CLOUD.tex.value = c; }
+  clouds();
   CLOUD.k.value.z = T.night || city || T.sunI < 2 ? 0 : clamp(T.cloud * 1.2, .3, .72);
 
   // ---- ribbons that follow the road ----
@@ -753,13 +774,11 @@ export function buildWorld(st, p, oneWay, mood = 0) {
   const birds = T.night || T.snow || T.rain || salt || Math.abs(T.fogD) > .002 ? null : flocks(st, own, T, n, ground, tun, R); if (birds) root.add(birds);
 
   // rain streaks or snowflakes in a box that wraps round the camera
-  let rain; if (T.rain || T.snow) { const N = 1400, a = new Float32Array(N * 6), e = new Float32Array(N * 2); for (let i = 0; i < N; i++) { const x = R() * 40, y = R() * 18, z = R() * 40; a.set([x, y, z, x, y, z], i * 6); e[i * 2 + 1] = 1; } const g = own(new THREE.BufferGeometry()), F = T.snow ? '3.2' : '26.'; g.setAttribute('position', new THREE.BufferAttribute(a, 3)); g.setAttribute('e', new THREE.BufferAttribute(e, 1));
-    rain = new (T.snow ? THREE.Points : THREE.LineSegments)(g, own(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: 0 }, o: { value: new THREE.Vector3() }, vel: { value: new THREE.Vector3() }, c: { value: new THREE.Color(T.night ? 0x9eb2e6 : 0xc8d2dc) } }, vertexShader: `attribute float e; uniform float t; uniform vec3 o,vel; varying float a; void main(){ vec3 b=vec3(40.,18.,40.), s=position${T.snow ? '+e*vec3(17.,7.,23.)+vec3(sin(t*.9+position.z),0.,cos(t*.7+position.x))*.5' : ''}, q=mod(s-vec3(0.,t*${F},0.)-o,b)-b*.5; q+=o; ${T.snow ? '' : 'q-=e*(vec3(0.,-26.,0.)-vel)*.016;'} vec4 m=viewMatrix*vec4(q,1.); a=smoothstep(1.,5.,-m.z)*(1.-e*${T.snow ? '.2' : '.7'}); gl_Position=projectionMatrix*m; ${T.snow ? 'gl_PointSize=clamp(46./-m.z,1.5,9.);' : ''} }`, fragmentShader: `uniform vec3 c; varying float a; void main(){ ${T.snow ? 'vec2 p=gl_PointCoord-.5; gl_FragColor=vec4(vec3(1.),a*.8*smoothstep(.25,.05,dot(p,p)));' : 'gl_FragColor=vec4(c,a*.3);'} }` }))); rain.frustumCulled = false; root.add(rain); }
-  const lastCam = new THREE.Vector3();
+  const rain = T.rain || T.snow ? rainfall(T, R, own) : null; if (rain) root.add(rain);
   return {
     root, T, sun, dome, ground, mesa, tunnelAt: s => tun[clamp(Math.round(s / STEP), 0, n - 1)],
-    update(t, cam, s, dt) { WIND.value = t; if (solid.length && Math.abs(s - solidS) > 2) handOut(solidS = s, cam); if (rain) { const u = rain.material.uniforms; u.t.value = t; u.o.value.copy(cam); if (dt > 0) u.vel.value.copy(cam).sub(lastCam).divideScalar(dt).clampLength(0, 90); lastCam.copy(cam); } for (const [o, k, w] of spin) o.rotation[k] += w * dt; dome.position.copy(cam); dome.material.uniforms.t.value = t; if (root.userData.flat) { root.userData.flat.position.x = cam.x; root.userData.flat.position.z = cam.z; } if (sea) { sea.position.set(cam.x, 0, cam.z); sea.material.uniforms.t.value = t; } const far = T.mist ? 420 : timber ? 1100 : city ? 1300 : 2300; for (const g of chunks) { const d = g.userData.s - s; g.visible = d > -420 && d < far; if (g.visible && g.userData.lod) for (const [im, a, b] of g.userData.lod) im.geometry = Math.abs(d) < 220 ? a : b; if (g.visible && g.userData.near) for (const im of g.userData.near) im.visible = Math.abs(d) < 330; } const k = CLOUD.k.value; k.x = t * .0022; k.y = t * .0011; },
-    sunAt(s, x, z) { const f = clamp(s / STEP, 0, n - 1.001), i = f | 0, k = CLOUD.k.value, u = v => ((v % 1) + 1) % 1 * 256 | 0; return (1 - lerp(roadDark[i][0], roadDark[i + 1][0], f - i)) * (1 - k.z * smooth(.4, .62, cloudData[u(z * .00085 + k.y) * 256 + u(x * .00085 + k.x)] / 255)); },
+    update(t, cam, s, dt) { WIND.value = t; if (solid.length && Math.abs(s - solidS) > 2) handOut(solidS = s, cam); if (rain) rain.userData.follow(t, cam, dt); for (const [o, k, w] of spin) o.rotation[k] += w * dt; dome.position.copy(cam); dome.material.uniforms.t.value = t; if (root.userData.flat) { root.userData.flat.position.x = cam.x; root.userData.flat.position.z = cam.z; } if (sea) { sea.position.set(cam.x, 0, cam.z); sea.material.uniforms.t.value = t; } const far = T.mist ? 420 : timber ? 1100 : city ? 1300 : 2300; for (const g of chunks) { const d = g.userData.s - s; g.visible = d > -420 && d < far; if (g.visible && g.userData.lod) for (const [im, a, b] of g.userData.lod) im.geometry = Math.abs(d) < 220 ? a : b; if (g.visible && g.userData.near) for (const im of g.userData.near) im.visible = Math.abs(d) < 330; } const k = CLOUD.k.value; k.x = t * .0022; k.y = t * .0011; },
+    sunAt(s, x, z) { const f = clamp(s / STEP, 0, n - 1.001), i = f | 0; return (1 - lerp(roadDark[i][0], roadDark[i + 1][0], f - i)) * cloudAt(x, z); },
     dispose() { trash.forEach(o => o.dispose()); },
   };
 }

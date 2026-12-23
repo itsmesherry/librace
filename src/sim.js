@@ -50,18 +50,33 @@ export function buildPath(st) {
   for (i = 0; i < n; i++) { let a = 0, c = 0; for (let j = -4; j <= 4; j++) if (k[i + j] !== undefined) { a += k[i + j]; c++; } bank[i] = clamp(a / c * 7, -.09, .09); }
   return { n, h, k, x, y, z, bank, length: (n - 1) * STEP, finish: (n - 1) * STEP - 350 };
 }
-// A closed track: a smooth loop through st.points ([x, z] in metres, any scale: st.length sets the real size), laid down once per lap, so s simply
-// keeps growing and every lap reads the same places. p.lap = metres in one lap, p.line = where the start line is; p.wall = how far out the barrier stands.
+// A closed track, laid down once per lap, so s simply keeps growing and every lap reads the same places. st.points: [x, z, corner radius, height] in metres, driven in order,
+// joined by dead straight lines; the first lies on the start straight. p.lap = metres in one lap, p.line = where the start line is, p.wall = how far out the barrier stands,
+// p.corners = [{ a, b, apex, dir }] in rows, p.tar[left, right] = how far out the tarmac reaches in each row (run-off included),
+// p.race = the racing line, metres right of centre in each row of one lap.
 export function buildCircuit(st) {
-  const P = st.rev ? [st.points[0], ...st.points.slice(1).reverse()] : st.points, m = P.length, raw = [];
-  for (let i = 0; i < m; i++) for (let j = 0; j < 200; j++) { const [a, b, c, d] = [-1, 0, 1, 2].map(o => P[(i + o + m) % m]), u = j / 200; raw.push([0, 1].map(q => b[q] + .5 * u * (c[q] - a[q] + u * (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q] + u * (3 * (b[q] - c[q]) + d[q] - a[q]))))); }
-  const run = [0]; for (let i = 1; i <= raw.length; i++) run.push(run[i - 1] + Math.hypot(raw[i % raw.length][0] - raw[i - 1][0], raw[i % raw.length][1] - raw[i - 1][1]));
-  const N = Math.round(st.length / STEP), sc = N * STEP / run[raw.length], X = [], Z = []; for (let i = 0, j = 0; i < N; i++) { const s = i * STEP / sc; while (run[j + 1] < s) j++; const f = (s - run[j]) / (run[j + 1] - run[j]), a = raw[j], b = raw[(j + 1) % raw.length]; X.push(lerp(a[0], b[0], f) * sc); Z.push(lerp(a[1], b[1], f) * sc); }
+  const line = 160, S0 = st.points[0], S1 = st.points[1], back = 2 * line / Math.hypot(S1[0] - S0[0], S1[1] - S0[1]), P = st.rev ? [[lerp(S0[0], S1[0], back), lerp(S0[1], S1[1], back), 0, S0[3]] /* so the start line is the same paint both ways */, ...st.points.slice(1).reverse()] : st.points, m = P.length, raw = [[P[0][0], P[0][1]]], tall = [];
+  for (let i = 0; i < m; i++) { // straight up to each corner, then its arc, about a metre at a time
+    const [x, z, R = 0, y = 0] = P[i], a = P[(i + m - 1) % m], b = P[(i + 1) % m], la = Math.hypot(x - a[0], z - a[1]), lb = Math.hypot(b[0] - x, b[1] - z), u = [(x - a[0]) / la, (z - a[1]) / la], w = [(b[0] - x) / lb, (b[1] - z) / lb];
+    const turn = Math.atan2(u[0] * w[1] - u[1] * w[0], u[0] * w[0] + u[1] * w[1]), t = R * Math.tan(Math.abs(turn) / 2), sg = Math.sign(turn), p0 = [x - u[0] * t, z - u[1] * t], q = raw.at(-1), l = Math.hypot(p0[0] - q[0], p0[1] - q[1]);
+    for (let j = 1; j <= l; j++) raw.push([lerp(q[0], p0[0], j / l), lerp(q[1], p0[1], j / l)]);
+    const arc = Math.ceil(R * Math.abs(turn)); tall.push([raw.length + arc / 2, y]); for (let j = 1; j <= arc; j++) { const f = turn * j / arc, s = Math.sin(Math.abs(f)) * R, c = (1 - Math.cos(f)) * R * sg; raw.push([p0[0] + u[0] * s - u[1] * c, p0[1] + u[1] * s + u[0] * c]); }
+    if (i === m - 1) { const q = raw.at(-1), e = raw[0], l = Math.hypot(e[0] - q[0], e[1] - q[1]); for (let j = 1; j < l; j++) raw.push([lerp(q[0], e[0], j / l), lerp(q[1], e[1], j / l)]); }
+  }
+  const M = raw.length, wr = i => (i % M + M) % M, soft = (A, r) => { let v = 0; for (let j = -r; j <= r; j++) v += A[wr(j)]; return A.map((_, i) => { const q = v / (2 * r + 1); v += A[wr(i + r + 1)] - A[wr(i - r)]; return q; }); }; // a car cannot jerk its wheel: bends tighten and open gradually
+  const [rx, rz] = [0, 1].map(k => soft(soft(raw.map(q => q[k]), 9), 9)), ry = soft(soft(raw.map((_, i) => { let k = 0; while (k < m && tall[k][0] <= i) k++; const a = tall[(k + m - 1) % m], b = tall[k % m], a0 = a[0] - (k ? 0 : M), b0 = b[0] + (k < m ? 0 : M); return lerp(a[1], b[1], smooth(a0, b0, i)); }), 40), 40);
+  const run = [0]; for (let i = 1; i <= M; i++) run.push(run[i - 1] + Math.hypot(rx[i % M] - rx[i - 1], rz[i % M] - rz[i - 1]));
+  const N = Math.round(run[M] / STEP), sc = N * STEP / run[M], X = [], Z = [], Y = []; for (let i = 0, j = 0; i < N; i++) { const s = i * STEP / sc; while (run[j + 1] < s) j++; const f = (s - run[j]) / (run[j + 1] - run[j]), b = (j + 1) % M; X.push(lerp(rx[j], rx[b], f) * sc); Z.push(lerp(rz[j], rz[b], f) * sc); Y.push(st.base + lerp(ry[j], ry[b], f)); }
   const H = [], w = i => (i % N + N) % N; let turn = 0; for (let i = 0; i <= N; i++) { let a = Math.atan2(X[w(i + 1)] - X[w(i - 1)], -(Z[w(i + 1)] - Z[w(i - 1)])); if (i) { a += turn; while (a - H[i - 1] > Math.PI) { a -= 2 * Math.PI; turn -= 2 * Math.PI; } while (a - H[i - 1] < -Math.PI) { a += 2 * Math.PI; turn += 2 * Math.PI; } } H.push(a); }
-  const K0 = X.map((_, i) => { let a = 0; for (let j = -2; j <= 2; j++) { const q = w(i + j); a += (H[q + 1] - H[q]) / STEP; } return a / 5; }), line = 100, laps = st.laps || 3, n = N * laps + Math.ceil(700 / STEP), spin = H[N] - H[0], g = () => new Float64Array(n), h = g(), k = g(), x = g(), y = g(), z = g(), bank = g();
-  for (let i = 0; i < n; i++) { const q = i % N, a = 2 * Math.PI * q / N * (st.rev ? -1 : 1); x[i] = X[q]; z[i] = Z[q]; h[i] = H[q] + spin * (i / N | 0); k[i] = K0[q]; y[i] = st.base + (st.hills || []).reduce((v, [amp, times, at0]) => v + amp * Math.sin(a * times + at0), 0); }
-  for (let i = 0; i < n; i++) { let a = 0; for (let j = -4; j <= 4; j++) a += K0[w(i + j)]; bank[i] = clamp(a / 9 * (st.camber ?? 4), -.09, .09); }
-  return { n, h, k, x, y, z, bank, length: (n - 1) * STEP, finish: line + laps * N * STEP, lap: N * STEP, laps, line, wall: st.wall || WALL };
+  const K0 = X.map((_, i) => { let a = 0; for (let j = -2; j <= 2; j++) { const q = w(i + j); a += (H[q + 1] - H[q]) / STEP; } return a / 5; }), laps = st.laps || 3, n = N * laps + Math.ceil(700 / STEP), spin = H[N] - H[0], g = () => new Float64Array(n), h = g(), k = g(), x = g(), y = g(), z = g(), bank = g();
+  for (let i = 0; i < n; i++) { const q = i % N; x[i] = X[q]; z[i] = Z[q]; h[i] = H[q] + spin * (i / N | 0); k[i] = K0[q]; y[i] = Y[q]; }
+  for (let i = 0; i < n; i++) { let a = 0; for (let j = -4; j <= 4; j++) a += K0[w(i + j)]; bank[i] = clamp(a / 9 * (st.camber ?? 8), -.09, .09); }
+  const corners = []; for (let i = 0; i < N; i++) if (Math.abs(K0[i]) > .0028) { const a = i, dir = Math.sign(K0[i]); let apex = i; while (i < N && K0[i] * dir > .0028) { if (Math.abs(K0[i]) > Math.abs(K0[apex])) apex = i; i++; } corners.push({ a, b: i - 1, apex: (apex + (a + i - 1) / 2) / 2 | 0, dir }); }
+  const tar = [-1, 1].map(sd => { const o = new Float32Array(N).fill(ROAD + 1.4), put = (i, v) => o[w(i)] = Math.max(o[w(i)], v); for (const c of corners) if (c.dir !== sd) { const e = c.b + 16, tight = Math.abs(K0[c.apex]) > .0125, from = c.a - (tight ? 24 : 8); for (let i = from; i <= e; i++) put(i, ROAD + 1.4 + (tight ? 9 : 2) * smooth(from, from + 8, i) * smooth(e, c.b + 4, i)); } for (let i = -47; i <= 47; i++) put(i + line / STEP, 19.6); return o; });
+  const race = new Float32Array(N), nx = i => Math.cos(H[i]), nz = i => Math.sin(H[i]), at2 = i => { i = w(i); return [X[i] + nx(i) * race[i], Z[i] + nz(i) * race[i]]; }; // the quickest way round: the offset that bends least, found coarse to fine
+  for (const g of [24, 12, 6, 3, 1]) for (let t = 0; t < 60; t++) for (let i = 0; i < N; i++) { const [a, b, c, d] = [i - 2 * g, i - g, i + g, i + 2 * g].map(at2), q = [0, 1].map(j => (4 * (b[j] + c[j]) - a[j] - d[j]) / 6); race[i] = clamp(race[i] + .7 * ((q[0] - X[i]) * nx(i) + (q[1] - Z[i]) * nz(i) - race[i]), -6.2, 6.2); }
+
+  return { n, h, k, x, y, z, bank, length: (n - 1) * STEP, finish: line + laps * N * STEP, lap: N * STEP, laps, line, wall: st.wall || WALL, corners, tar, race };
 }
 export function at(arr, s) { const f = clamp(s / STEP, 0, arr.length - 1.001), i = f | 0; return lerp(arr[i], arr[i + 1], f - i); }
 // Catmull-Rom height: linear rows would make the car hop at every seam.
@@ -272,6 +287,8 @@ export const STAGES = [
 STAGES.push(...STAGES.map(s => ({ ...s, rev: true }))); // 12 to 23: the same roads driven the other way
 // 24 on: closed circuits, then the same ones the other way. points: the shape, first point on the start straight, driven in order.
 const CIRCUITS = [
-  { id: 'ring', name: 'MERIDIAN RING', tag: 'Grandstands, kerbs and three laps to settle it', points: [[0, 0], [0, -500], [40, -820], [260, -900], [420, -760], [400, -520], [560, -380], [820, -420], [980, -260], [900, 20], [660, 60], [520, 200], [300, 160], [180, 330], [40, 260]], length: 4200, laps: 3, wall: 20, base: 20, hills: [[4, 1, 0], [2, 3, 1]] },
+  { id: 'ring', name: 'MERIDIAN RING', tag: 'Grandstands, kerbs and three laps to settle it', seed: 311, laps: 3, wall: 20, base: 30, points: [
+    [0, 0, 0, 0], [0, -570, 46, -1], [185, -655, 105, 5], [335, -545, 105, 11], [490, -650, 115, 17], [770, -585, 150, 24], [915, -330, 200, 19], [885, 120, 27, 0], [815, 105, 27, 0], [690, -300, 52, 10],
+    [465, -345, 72, 14], [360, -50, 120, 8], [480, 150, 42, 2], [420, 250, 42, 1], [245, 215, 34, 1], [205, 315, 34, 0], [0, 345, 66, 0]] },
 ];
 export const RING = STAGES.length; STAGES.push(...CIRCUITS, ...CIRCUITS.map(s => ({ ...s, rev: true })));
