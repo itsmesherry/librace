@@ -30,7 +30,7 @@ export function makeHud({ $ }) {
     const g = pen.dash && face ? pen.dash : size('dash', W, H);
     if (!face) { face = paper(el.dash.width, el.dash.height); const q = face.getContext('2d'); q.scale(px, px); q.fillStyle = 'rgba(21,23,27,.9)'; q.beginPath(); q.moveTo(26, 0); q.lineTo(W, 0); q.lineTo(W, H); q.lineTo(0, H); q.fill(); for (let i = 0; i < N; i++) { q.fillStyle = i > N * .88 ? 'rgba(232,50,30,.55)' : 'rgba(244,234,214,.2)'; bar(q, i); } q.fillStyle = 'rgba(244,234,214,.2)'; q.fillRect(23, 146, W - 23 - 24, 8); }
     g.clearRect(0, 0, W, H); g.drawImage(face, 0, 0, W, H); const lit = Math.round(Math.min(1, Math.max(0, s.rpm)) * N), hot = s.rpm > .9; for (let i = 0; i < lit; i++) { g.fillStyle = hot || i > N * .88 ? RED : PAPER; bar(g, i); }
-    g.fillStyle = s.shift ? HOT : PAPER; g.fillRect(30, 62, 50, 70); g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = '700 64px "DIN Condensed"'; g.fillText(s.gear, 55, 121); if (s.manual) { g.font = '700 13px "DIN Condensed"'; g.fillText('MANUAL', 55, 75); }
+    g.fillStyle = s.shift ? HOT : PAPER; g.fillRect(30, 62, 50, 70); g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = `700 ${s.manual ? 52 : 64}px "DIN Condensed"`; g.fillText(s.gear, 55, s.manual ? 125 : 121); if (s.manual) { g.font = '700 13px "DIN Condensed"'; g.fillText('MANUAL', 55, 77); }
     g.fillStyle = '#fff'; g.textAlign = 'right'; g.font = 'italic 900 88px "Avenir Next Condensed"'; g.fillText(s.speed, 268, 130); g.textAlign = 'left'; g.fillStyle = PAPER; g.font = '700 24px "DIN Condensed"'; g.fillText(s.unit, 281, 130);
     if (s.nos > .005) { g.fillStyle = s.burn > .05 ? '#fff' : HOT; g.fillRect(23, 146, (W - 47) * s.nos, 8); }
   }
