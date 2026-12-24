@@ -4,7 +4,7 @@
 
 **An open-road arcade racing game for Mac, in the spirit of the late-90s classics.** Drive 13 lifelike places, from a snowbound alpine pass to a city in the rain, against rivals who choose their own lines. It is written in JavaScript with [three.js](https://threejs.org), WebGL and [Electron](https://www.electronjs.org), with no game engine, and every car, road and song in it is original.
 
-[Features](#features) · [Play](#play) · [Controls](#controls) · [How it works](#how-it-works) · [Contributing](CONTRIBUTING.md) · [Credits](CREDITS.md)
+[Features](#features) · [Play](#play) · [Controls](#controls) · [How it works](#how-it-works) · [Contributing](CONTRIBUTING.md) · [Credits](CREDITS.md) · [Licence](#licence)
 
 <img src="docs/clip.webp" width="100%" alt="Racing on the salt flats, over the city bridge at night, round a bend in the snow and over a jump in the redwoods">
 
@@ -82,6 +82,10 @@ There is no bundler and no build step: the game is plain JavaScript modules that
 
 Bug reports, playtesting notes and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Credits
+## Licence
 
-The photo scans and skies are from [Poly Haven](https://polyhaven.com), released under CC0. The full list is in [CREDITS.md](CREDITS.md).
+- **Code: [GPL-3.0](LICENSE).** Everything that isn't listed below, so the roads, the music and the Blender scripts too. Use it, change it and share it. If you pass on a copy, its source has to come with it, under the same licence.
+- **Art: [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).** The finished cars, scenery, textures and pictures in `models/` and `docs/`, and the app icon. Share and adapt them for anything non-commercial, and credit itsmesherry with a link to this page.
+- **Photo scans and skies: CC0,** from [Poly Haven](https://polyhaven.com), so do what you like with the originals. [CREDITS.md](CREDITS.md) lists them.
+
+The name LIBRACE and its logo aren't part of either licence. If you publish your own version, please give it another name.

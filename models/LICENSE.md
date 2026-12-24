@@ -1,0 +1,1 @@
+The art in this folder is © 2026 itsmesherry, under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): share and adapt it for anything non-commercial, with credit and a link to the project. The photo scans and skies it uses are CC0. [CREDITS.md](../CREDITS.md) lists them.

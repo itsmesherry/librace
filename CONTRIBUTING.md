@@ -33,6 +33,8 @@ npm test
 
 For anything big, open an issue first, so that you don't spend a weekend on something that won't fit.
 
+Your work stays yours. By sending it, you agree to share it under the [project's licences](README.md#licence), and you let the project's owner, itsmesherry, use it in any version of the game, for any purpose and under other licences too.
+
 ## House rules
 
 - **Original work only.** No real car makes, badges or circuits, and no models or sounds taken from other games. Photo scans must be CC0 and listed in [CREDITS.md](CREDITS.md).
