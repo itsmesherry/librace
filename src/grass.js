@@ -43,7 +43,7 @@ export function sward({ p, n, step, cols, at, from, till = cols[J - 1], look, la
         vec3 fa=normalize(cross(vec3(-sin(blade.x+h.x*6.283),0.,cos(blade.x+h.x*6.283)),vec3(cos(blade.x+h.x*6.283)*blade.y,1.,sin(blade.x+h.x*6.283)*blade.y))); fa*=fa.y<0.?-1.:1.; gN=normalize(fa*.55+vec3(0.,.8,0.));
         float gr=clamp(gLook.w+(big-.5)*1.4+(h.w-.5)*.7+(blade.z-.8)*.5,0.,1.); gC=mix(gDry,gGreen,gr)*(.75+.5*h.y); gC=mix(soil.rgb*.7,gC*(1.+.3*position.y),smoothstep(-.25,.5,position.y)); if(bud) gC=gBud.rgb*(.7+.5*h.y);
         gW=vec4(P.xz,soil.a,bud?1.:mix(.45,1.,smoothstep(0.,.5,position.y)));`)
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#if defined( USE_SHADOWMAP )\n worldPosition=vec4(gRoot+vec3(0.,.05,0.),1.); // a whole blade stands in the shade its foot stands in\n#endif');
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#if defined( USE_SHADOWMAP )\n worldPosition=vec4(gRoot+vec3(0.,.05,0.),1.); /* a whole blade stands in the shade its foot stands in */\n#endif');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 gN, gC; varying vec4 gW; uniform sampler2D uCl; uniform vec3 uCk;' + (uni.lmT ? 'uniform sampler2D lmT;' : '')).replace('#include <map_fragment>', 'diffuseColor.rgb=gC;')
       .replace('#include <normal_fragment_begin>', 'vec3 normal=normalize((viewMatrix*vec4(gN,0.)).xyz), nonPerturbedNormal=normal;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         { float sv=max(0.,1.-gW.z)*(1.-uCk.z*smoothstep(.4,.62,texture2D(uCl,gW.xy*.00085+uCk.xy).r));
