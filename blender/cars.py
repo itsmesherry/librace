@@ -142,7 +142,7 @@ MATS = {  # name: colour, metallic, roughness, emission
  'tlens': ((.16, .003, .003), 0, .05, 0),
  'face': ((.74, .75, .77), 1, .2, 0), 'lip': ((.62, .63, .65), 1, .15, 0), 'hub': ((.42, .43, .45), 1, .24, 0), 'carbon': ((.03, .03, .032), .1, .2, 0), 'letter': ((.80, .81, .83), .35, .38, 0), 'mirror': ((.86, .87, .89), 1, .02, 0),
  'tdim': ((.5, .008, .006), 0, .2, .4), 'proj': ((.05, .06, .09), .9, .05, 0), 'mark': ((.20, .20, .20), 0, .7, 0),
- 'interior': ((.022, .021, .022), 0, .8, 0), 'chrome': ((.75, .76, .78), 1, .16, 0), 'rubber': ((.017, .017, .018), 0, .8, 0), 'rim': ((.42, .43, .45), 1, .24, 0), 'spokes': ((.42, .43, .45), 1, .24, 0), 'skin': ((.42, .24, .16), 0, .6, 0), 'suit': ((.05, .06, .09), 0, .8, 0), 'helmet': ((.78, .78, .76), 0, .2, 0), 'disc': ((.50, .49, .48), 1, .28, 0), 'caliper': ((.75, .07, .02), .1, .35, 0), 'plate': ((.8, .8, .78), 0, .5, 0), 'barrel': ((.10, .10, .105), 1, .35, 0), 'cloth': ((.10, .035, .025), 0, .85, 0), 'white': ((.75, .75, .73), 0, .45, 0), 'amber': ((.8, .25, .02), 0, .3, 0)}
+ 'interior': ((.022, .021, .022), 0, .8, 0), 'chrome': ((.75, .76, .78), 1, .16, 0), 'rubber': ((.031, .030, .030), 0, .82, 0), 'rim': ((.42, .43, .45), 1, .24, 0), 'spokes': ((.42, .43, .45), 1, .24, 0), 'skin': ((.42, .24, .16), 0, .6, 0), 'suit': ((.05, .06, .09), 0, .8, 0), 'helmet': ((.78, .78, .76), 0, .2, 0), 'disc': ((.50, .49, .48), 1, .28, 0), 'caliper': ((.75, .07, .02), .1, .35, 0), 'plate': ((.8, .8, .78), 0, .5, 0), 'barrel': ((.10, .10, .105), 1, .35, 0), 'cloth': ((.10, .035, .025), 0, .85, 0), 'white': ((.75, .75, .73), 0, .45, 0), 'amber': ((.8, .25, .02), 0, .3, 0)}
 def mat(n):
     m = bpy.data.materials.get(n)
     if m: return m
@@ -540,19 +540,12 @@ def extras(key, S, o):  # what makes each car itself
         wy, wz2 = -2.50, 1.04
         o.append(loft('wing', 'carbon', [[(x * .90, wy + a * 1.05 + .08 * x * x, wz2 + b) for a, b in AERO] for x in [-1 + i / 12 for i in range(25)]], 50))
         for s in (1, -1):
-            pts = [(-2.14, .755), (-2.22, .90), (-2.38, 1.04), (-2.58, 1.115), (-2.75, 1.13), (-2.79, 1.09), (-2.755, .99), (-2.745, .87), (-2.72, .80), (-2.62, .765), (-2.38, .745)]; bm = bmesh.new(); c = [Vector(p) for p in pts]; L = []
-            for i in range(len(c)): a, b, d, e = c[i - 1], c[i], c[(i + 1) % len(c)], c[(i + 2) % len(c)]; L += [.5 * (2 * b + (d - a) * u + (2 * a - 5 * b + 4 * d - e) * u * u + (3 * b - a - 3 * d + e) * u ** 3) for u in ((0, .5) if LO else (0, .2, .4, .6, .8))]
-            bow = lambda q: .90 + .035 * max(0, (q.y - .98) / .15) ** 2 - .012 * math.sin(max(0, min(1, (q.y - .75) / .3)) * math.pi)  # leans out at the top like a real end plate
-            m0 = Vector((-2.50, .93)); rings = [[m0 + (q - m0) * k for q in L] for k in (1, .985, .8, .6, .4, .2)]; F = []
-            for off, flip in ((.013, 0), (0, 1)):
-                vs = [[bm.verts.new((s * (bow(q) + off - (.004 if j == 0 else 0) * (1 if off else -1)), q.x, q.y)) for q in g] for j, g in enumerate(rings)]; h = bm.verts.new((s * (bow(m0) + off), m0.x, m0.y)); F.append(vs[0]); n = len(L)
-                for p, q in zip(vs, vs[1:]): [bm.faces.new((p[k], p[(k + 1) % n], q[(k + 1) % n], q[k])) for k in range(n)]
-                [bm.faces.new((vs[-1][k], vs[-1][(k + 1) % n], h)) for k in range(n)]
-            [bm.faces.new((F[0][k], F[0][(k + 1) % n], F[1][(k + 1) % n], F[1][k])) for k in range(n)]; bmesh.ops.recalc_face_normals(bm, faces=bm.faces); o.append(sharp(obj('endp', bm, 'paint'), 35))
-            for q in range(4): o.append(box('endl', 'gap', (.004, .150 - q * .012, .010), (s * (bow(Vector((0, .99 - q * .034))) + .0125), -2.60 + q * .004, .99 - q * .034), (.10, 0, 0), .001)); o.append(box('endv', 'carbon', (.012, .150 - q * .012, .004), (s * (bow(Vector((0, .99 - q * .034))) + .017), -2.60 + q * .004, .998 - q * .034), (.10, s * .5, 0), .001))
-            for q in range(3): o.append(box('strake', 'black', (.010, .42, .17), (s * (.18 + q * .22), ty + .27, .255), (-.24, 0, 0), .002))
+            pts = [(-2.355, 1.08), (-2.37, 1.12), (-2.42, 1.135), (-2.66, 1.14), (-2.70, 1.12), (-2.70, 1.02), (-2.665, .975), (-2.57, .97), (-2.42, 1.01)]; bm = bmesh.new(); c = [Vector(p) for p in pts]; L = []  # end plate: a flat sheet with rounded corners
+            for i in range(len(c)): a, b, d, e = c[i - 1], c[i], c[(i + 1) % len(c)], c[(i + 2) % len(c)]; L += [.5 * (2 * b + (d - a) * u + (2 * a - 5 * b + 4 * d - e) * u * u + (3 * b - a - 3 * d + e) * u ** 3) for u in ((0, .5) if LO else (0, .25, .5, .75))]
+            n = len(L); F = [[bm.verts.new((s * x, q.x, q.y)) for q in L] for x in (.898, .908)]; bm.faces.new(F[0]); bm.faces.new(F[1]); [bm.faces.new((F[0][k], F[0][(k + 1) % n], F[1][(k + 1) % n], F[1][k])) for k in range(n)]; bmesh.ops.recalc_face_normals(bm, faces=bm.faces); o.append(sharp(obj('endp', bm, 'carbon'), 35))
+            neck = [(-2.12 - .39 * (i / 14) ** .85, .77 + .345 * math.sin(math.pi * .62 * i / 14) / math.sin(math.pi * .5) - .03 * (i / 14) ** 6) for i in range(15)]; T = [Vector(neck[min(i + 1, 14)]) - Vector(neck[max(i - 1, 0)]) for i in range(15)]  # the wing hangs from two swan necks
+            o.append(loft('stay', 'black', [[(s * .42 + a, p[0] - d.normalized().y * h * w, p[1] + d.normalized().x * h * w) for a, h in ((-.007, -1), (.007, -1), (.007, 1), (-.007, 1))] for p, d, w in zip(neck, T, [.05 - .028 * i / 14 for i in range(15)])]))
             for q in range(6): y = 1.22 + q * .055; o.append(loft('lou', 'gap', [[(s * x, y + a, drop(S, s * x, y + a)[0] + b) for a, b in ((.016, .0015), (-.016, .004), (-.016, -.004), (.016, -.004))] for x in [.76 + i * .02 for i in range(6)]]))
-        o.append(box('ramp', 'carbon', (1.36, .60, .012), (0, ty + .36, .235), (-.24, 0, 0), .003))
         o.append(loft('snorkel', 'black', [[(x * w, y, z0 + b * h) for x, b in ((-1, -.3), (-.8, .8), (-.5, 1), (.5, 1), (.8, .8), (1, -.3))] for y, w, z0, h in ((-.14, .15, 1.085, .085), (-.34, .15, 1.09, .085), (-.80, .05, 1.06, .02))])); o.append(box('snin', 'gap', (.23, .01, .05), (0, -.136, 1.122), bev=.01))
 def details(key, S):
     st, o = S['st'], []; N = len(st); f, r = S['ax']; plain = S.get('plain'); w0 = S['wind'][0]; g0, g1 = S['side']; lift = S.get('lift', 0)
@@ -617,7 +610,9 @@ def details(key, S):
     if not plain:
         for x in S.get('tips') or {'halcyon': (-.17, -.06, .06, .17), 'solenne': (-.56, -.45, .45, .56), 'ibex': (-.09, .09)}[key]:
             o.append(lathe('tip', 'chrome', [(-.06, .040), (.06, .046), (.066, .043), (.06, .038), (-.08, .034), (-.08, .0001)], 24, 'y', (0, 0, 0))); o[-1].data.transform(Matrix.Translation((x, ty + .035, tr[1][1] + .085 + S.get('tipz', 0))) @ Matrix.Rotation(math.pi, 4, 'Z'))
-        for x in (-.48, -.32, -.24 if key != 'halcyon' else -.25, .25, .32, .48): o.append(box('fin', 'carbon', (.012, .30, .10), (x, ty + .10, tr[0][1] - .015), (-.18, 0, 0), .003))
+        under = lambda y: float(np.interp(-y, [-s[0] for s in st], [s[2][0][1] for s in st])); fy = ty + .62
+        for x in (-.60, -.40, -.20, 0, .20, .40, .60):  # diffuser: blades hang from the rising floor, their lower edges level above the road
+            end = ty - st[-1][1] * (x / tr[1][0]) ** 2 + .014; o.append(loft('fin', 'carbon', [[(x + a, y, under(y) + .02 if q else min(under(fy) - .012 + .05 * (fy - y), under(y) - .003)) for a, q in ((-.005, 1), (.005, 1), (.003, 0), (-.003, 0))] for y in [fy + (end - fy) * i / 8 for i in range(9)]]))
         o.append(box('split', 'black', (.9, .3, .012), (0, st[0][0] - .3, st[0][2][0][1] - .004), bev=0)); splitter(o, st, S.get('tall'))
         for s in (1, -1): o.append(box('skirt', 'carbon', (.07, f - r - 2 * ARCH - .02, .10), (s * .925, mid, fl + .055), bev=.016))
     y0, sw, rr = st[0]; w = rr[4][0]; hi, lo = (rr[4][1] - .02 if S.get('tall') else rr[3][1] - .035, rr[2][1] - .06) if not plain else (rr[5][1] - .02, rr[4][1] + .0)
@@ -718,8 +713,12 @@ def ao(o, n=32, dist=.45, doors=False):  # ambient occlusion into vertex colour,
     for x in hid: x.hide_render = True
     bm = bmesh.new(); bmesh.ops.create_grid(bm, size=4); g = obj('floor0', bm, 'gap'); g.location.z = -.01 if 'wheel' not in o.name and dist > .3 else -9
     bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
+    c = np.empty(len(me.vertices) * 4, np.float32); at.data.foreach_get('color', c); c = c.reshape(-1, 4)
+    if g.location.z > -1:  # again without the road: what looks sideways still gets light off it, only what faces down is truly dark
+        near0 = c.copy(); g.location.z = -9; bpy.ops.object.bake(type='AO', target='VERTEX_COLORS'); at.data.foreach_get('color', c.ravel()); c2 = np.empty(c.size, np.float32); at.data.foreach_get('color', c2); c = c2.reshape(-1, 4); nz = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('normal', nz); down = np.clip((-nz.reshape(-1, 3)[:, 2:] - .4) / .4, 0, 1)
+        lit = c * (.55 + .45 * np.clip(near0 / np.maximum(c, .05), 0, 1)); c = lit + (near0 - lit) * down
     for x in hid: x.hide_render = False
-    bpy.data.objects.remove(g); c = np.empty(len(me.vertices) * 4, np.float32); at.data.foreach_get('color', c); c = c.reshape(-1, 4); c[:, :3] = np.clip(c[:, :3] ** 1.25, .06, 1); c[:, 3] = 1
+    bpy.data.objects.remove(g); c[:, :3] = np.clip(c[:, :3] ** 1.25, .06, 1); c[:, 3] = 1
     low = {'lip': .92, 'face': .95, 'disc': .55, 'spokes': .35, 'hub': .5, 'caliper': .5, 'chrome': .5, 'mirror': 1}
     for p in me.polygons:
         if (k := low.get(me.materials[p.material_index].name)): i = list(p.vertices); c[i, :3] = np.maximum(c[i, :3], k)
