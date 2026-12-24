@@ -187,6 +187,9 @@ const levels = g => g.userData.lv ||= (() => {
 function detail(o, car) { const lv = levels(o.geometry), use = k => o.geometry.setDrawRange(...lv[k]); o.onAfterRender = o.onAfterShadow = () => use(0);
   o.onBeforeRender = (r, s, cam) => use(cam.fov === 90 ? 3 /* a reflection */ : car.level); o.onBeforeShadow = () => use(Math.max(2, car.level)); }
 export const SHELL_LEN = t => shell(t).L;
+// Parked cars, for streets full of them: one simple body per kind, its colours painted on the corners so that a tint only shows on the bodywork.
+let lot; export const parked = () => lot ||= ['sedan', 'hatch', 'van'].map(k => { const tone = { paint: [1, 1, 1], glass: [.012, .014, .017], spokes: [.2, .2, .21], tail: [.2, .008, .008], head: [.5, .5, .5] };
+  return mergeGeometries(Object.entries(SH[k + '_lo'].parts).filter(([, g]) => g.index).map(([n, g]) => { const [a, c] = levels(g)[3], o = new THREE.BufferGeometry(), N = g.attributes.position.count, col = new Float32Array(N * 3); for (let i = 0; i < N; i++) col.set(tone[n] || [.03, .03, .032], i * 3); o.setAttribute('position', new THREE.BufferAttribute(new Float32Array(g.attributes.position.array), 3)); o.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(g.attributes.normal.array), 3)); o.setAttribute('color', new THREE.BufferAttribute(col, 3)); o.setIndex([...g.index.array.subarray(a, a + c)]); return o.toNonIndexed(); })); });
 // Rivals are built like the player's own car, from the same model. The live reflections are taken around the player, so only cars close by share them.
 export function makeCar(type, color, other, finish = 'gloss') {
   const F = FINISH[finish] || FINISH.gloss, sport = !!TIPS[type], on = other ? { near: 0, get value() { return LIVE.on.value * this.near; } } : LIVE.on, live = sport && { fin: { value: new THREE.Vector3(...F) }, wear: { value: new THREE.Vector2() }, soil: { value: new THREE.Color(.17, .13, .09) } };
