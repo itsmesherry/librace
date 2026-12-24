@@ -34,8 +34,8 @@ const sunL = new THREE.DirectionalLight(0xffffff, 3), hemi = new THREE.Hemispher
 sunL.castShadow = true; sunL.shadow.mapSize.set(2048, 2048); Object.assign(sunL.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 420 }); sunL.shadow.bias = -.0004; sunL.shadow.normalBias = .05;
 const head = new THREE.SpotLight(0xfff0d0, 0, 130, .5, .6, 1.2); scene.add(head, head.target);
 const post = makePost(R);
-let budget = 2.25e6; // pixels drawn; an M1 Air holds 60 with this
-const cap = () => Math.min(devicePixelRatio, set.quality > 1 ? 2 : 1.5, Math.sqrt(budget * [.7, 1, 1.45][set.quality] / (innerWidth * innerHeight))); let ratio = cap();
+let budget = 2.25e6, road = ''; // pixels drawn; an M1 Air holds 60 with this
+const fit = () => road + set.quality, cap = (k = store.fit?.[fit()] ?? 1) => Math.min(devicePixelRatio, set.quality > 1 ? 2 : 1.5, Math.sqrt(budget * k * [.7, 1, 1.45][set.quality] / (innerWidth * innerHeight))); let ratio = cap(); // fit: the share of the budget this Mac kept up with on that road last time
 function resize() { R.setPixelRatio(Math.min(devicePixelRatio, 1.78)); /* the last pass runs at screen resolution, the scene at 'ratio' */ R.setSize(innerWidth, innerHeight, false); post.setSize(innerWidth * ratio | 0, innerHeight * ratio | 0); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
 addEventListener('resize', () => { ratio = cap(); resize(); }); resize();
 const mirrorRT = new THREE.WebGLRenderTarget(512, 144, { type: THREE.HalfFloatType }), mirrorCam = new THREE.PerspectiveCamera(17, 512 / 144, .5, 900);
@@ -67,7 +67,7 @@ const feed = (t, s = 3) => { if (feedT > 1.4) return; panel.feed(t, s); feedT = 
 const say = (t, sub = '', s = 1.6) => panel.say(t, sub, s, /^(WRECKED|CHAIN LOST)$/.test(t));
 
 let loaded = '', envRT; function loadStage(i, mood = 0) {
-  const key = [i, mood, oneWay()].join(); stI = i; moodI = mood; if (key === loaded) return; loaded = key; const st = STAGES[i];
+  const key = [i, mood, oneWay()].join(); stI = i; moodI = mood; if (key === loaded) return; loaded = key; road = `${i}.${mood}.`; const st = STAGES[i];
   budget = { pass: st.snowline ? 1.7e6 : 1.85e6, mesa: 2e6, coast: 2.05e6 }[st.id] || 2.25e6; ratio = cap(); resize(); resetReflect(); if (world) { scene.remove(world.root); world.dispose(); }
   path = buildPath(st); world = buildWorld(st, path, oneWay(), mood); scene.add(world.root); post.tv = world.tv; const T = world.T; post.wet = T.wet > .3 && !T.snow; if (T.rain) { budget *= .86; ratio = cap(); resize(); } // drops, spray and mirrors cost more
   scene.fog = new THREE.FogExp2(T.fog, T.fogD); sunL.color.set(T.sun); sunL.intensity = T.sunI; sunL.castShadow = !T.night; { const m = st.look === 'timber' ? 1408 : 2048, sh = sunL.shadow; /* a wall of firs fills the shadow map many times over */ if (sh.mapSize.x !== m) { sh.mapSize.set(m, m); sh.map?.dispose(); sh.map = null; } } hemi.color.set(T.hemi[0]); hemi.groundColor.set(T.hemi[1]); hemi.intensity = T.hemi[2]; R.toneMappingExposure = T.exposure;
@@ -140,7 +140,7 @@ function readInput(dt) {
 }
 
 // ---- race ----
-function start() { if (!rule.id) { rule = quick(); store.st = stI; store.mood = moodI; } store.car = carI; store.paint = paint; save(); loadStage(rule.st, rule.mood); mode = 'count'; UI.show(null); show('hud', 1); setup(); document.activeElement?.blur(); }
+function start() { if (!rule.id) { rule = quick(); store.st = stI; store.mood = moodI; } store.car = carI; store.paint = paint; loadStage(rule.st, rule.mood); if (store.fit?.[fit()]) store.fit[fit()] = Math.min(1, store.fit[fit()] * 1.03); save(); /* each race tries a little more again */ mode = 'count'; UI.show(null); show('hud', 1); setup(); document.activeElement?.blur(); }
 function drive1(ev) { rule = ev || quick(); if (ev?.type === 'cup') { if (career.cup?.id !== ev.id) career.cup = K.cupStart(ev); const [st, mood] = K.EVENTS.find(e => e.id === ev.id).rounds[career.cup.round]; rule = { ...ev, st, mood }; } $('load').innerHTML = UI.plate(rule); $('load').style.opacity = 1; setTimeout(() => { start(); count = 4.1; if (ev?.goal && !career.goals[ev.id]) { feed('Bonus: ' + K.goalText(ev).toLowerCase(), 4); } let n = 4; const lift = () => n-- ? requestAnimationFrame(lift) : $('load').style.opacity = 0; lift(); /* first frames compile and upload behind the curtain */ }, 80); }
 function toMenu(scr) { mode = 'menu'; photo = null; show('hud', 0); rule = { ...quick(), type: 'race' }; setup(); UI.show(typeof scr === 'string' ? scr : 'home'); }
 let was; function pause() { if (mode === 'race' || mode === 'count') { was = mode; mode = 'pause'; UI.show('pause'); } else if (mode === 'pause') { if (photo) return snapEnd(); mode = was; UI.show(null); document.activeElement?.blur(); } }
@@ -362,7 +362,7 @@ function frame(now, forced, skip) {
   driveAudio(me, mode === 'race' || mode === 'count' || mode === 'end', { tunnel: tunnelMix, echo: STAGES[stI].id === 'city' ? 1 : 0, rain: world.T.rain ?? 0, wet: world.T.wet, burn, hear: play?.hear, pitch: play?.pitch, others: play ? all.filter(o => o !== me && !o.dead && !o.out && !o.ghost && Math.abs(o.s - play.s) < 130).map(o => ({ gap: o.s - play.s, dv: (play.cv - vs(o)) * Math.sign(o.s - play.s), side: tmp.subVectors(o.vis.g.position, cam.position).normalize().dot(tmp2.setFromMatrixColumn(cam.matrixWorld, 0)) * Math.hypot(o.s - play.s, 3.2) * .12, rpm: o.rpm ?? .4, voice: o.spec?.voice ?? 0 })) : mode === 'menu' ? [] : all.filter(o => o !== me && !o.dead && !o.out && !o.ghost && Math.abs(o.s - me.s) < 70).map(o => ({ gap: o.s - me.s, dv: (me.v - vs(o)) * Math.sign(o.s - me.s), side: Math.sign(o.d - me.d), rpm: o.rpm ?? .4, voice: o.spec?.voice ?? 0 })) });
   if (mode !== 'pause' && !skip) { const lens = Math.tan(cam.fov * Math.PI / 360) / .554; for (const e of all) e.vis.lod(e.vis.g.position.distanceTo(cam.position) * lens); shadows(); if (me.vis.body.visible) { const far = all.filter(e => e.vis.g.visible && e.vis.g.position.distanceToSquared(me.vis.g.position) > 2500).map(e => e.vis.g); smoke.visible = false; world.close(1); for (const g of far) g.visible = false; reflect(R, scene, me.vis); for (const g of far) g.visible = true; world.close(0); smoke.visible = true; } if (mode === 'count') warmUp(); post.render(scene, cam); }
   // Drop internal resolution a notch if this Mac can't hold 60.
-  frames++; if (!forced && (mode === 'race' || play) && gap < .1) { late = lerp(late, +(gap > .022), .008); if (late > .02 && ratio > .7 && frames > 150) { ratio = Math.max(.7, ratio * (late > .3 ? .85 : .94)); frames = late = 0; resize(); } } // more than one frame in fifty is late: draw fewer pixels
+  frames++; if (!forced && (mode === 'race' || play) && gap < .1) { late = lerp(late, +(gap > .022), .008); if (late > .02 && ratio > .7 && frames > 150) { ratio = Math.max(.7, ratio * (late > .3 ? .85 : .94)); frames = late = 0; if (!play) (store.fit ||= {})[fit()] = Math.min(1, (ratio / cap(1)) ** 2); resize(); } } // more than one frame in fifty is late: draw fewer pixels
 }
 
 // ---- menu ----
