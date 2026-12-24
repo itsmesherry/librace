@@ -1,7 +1,5 @@
 # COASTBREAKER
 
-[![test](https://github.com/itsmesherry/coastbreaker/actions/workflows/test.yml/badge.svg)](https://github.com/itsmesherry/coastbreaker/actions/workflows/test.yml)
-
 An open-road arcade racer for the Mac, in the spirit of the late-90s classics. Every car, road, driver and song in it is original.
 
 ![The grid at Meridian Ring](docs/ring.jpg)
