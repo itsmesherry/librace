@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makePost } from './post.js';
 import { CARS, STAGES, LANE, WALL, clamp, lerp, noise, smooth, ease, pull, follow, buildPath, stand, sample, height, at, newCar, stepCar, steerTo, assist, tooFast, brakeHelp, autopilot, collide, curveSpeed, crash, vs } from './sim.js';
-import { buildWorld, MOODS, STORM, stormy } from './world.js';
+import { buildWorld, MOODS, STORM, stormy, MIRROR } from './world.js';
 import { PASS } from './grass.js';
 import * as K from './career.js';
 import { field, driveRival } from './rivals.js';
@@ -41,7 +41,7 @@ const fit = () => road + set.quality, cap = (k = store.fit?.[fit()] ?? .76) => M
 function resize() { R.setPixelRatio(Math.min(devicePixelRatio, 1.78)); /* the last pass runs at screen resolution, the scene at 'ratio' */ R.setSize(innerWidth, innerHeight, false); post.setSize(innerWidth * ratio | 0, innerHeight * ratio | 0); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
 addEventListener('resize', () => { ratio = cap(); resize(); }); resize();
 const mirrorRT = new THREE.WebGLRenderTarget(512, 144, { type: THREE.HalfFloatType }), mirrorCam = new THREE.PerspectiveCamera(17, 512 / 144, .5, 900);
-const cockpit = makeCockpit(mirrorRT); cockpit.g.visible = false;
+const cockpit = makeCockpit(mirrorRT, MIRROR); cockpit.g.visible = false;
 
 // ---- smoke + skids ----
 scene.add(smoke, glare);
@@ -375,7 +375,7 @@ function frame(now, forced, skip) {
     head.position.set(0, .62, -me.L / 2 - .15).applyMatrix4(g.matrixWorld); head.target.position.set(0, -.6, -30).applyMatrix4(g.matrixWorld);
     { const wet = T.rain && !T.snow; carRain.value.set(wet && mode !== 'menu' ? 1 - tunnelMix * .5 : 0, clock); const muck = (T.snow ? .5 : wet ? .55 : STAGES[stI].id === 'mesa' ? .8 : STAGES[stI].id === 'city' ? .3 : .45), soil = T.snow ? 0x9a9c9e : STAGES[stI].id === 'mesa' ? 0xa06a48 : wet ? 0x5a5044 : 0x7a6a56; for (const e of [me, ...rivals]) e.vis.dirt(mode === 'menu' ? 0 : muck * clamp(e.s / path.finish, 0, 1) ** .6, soil); for (const e of rivals) e.vis.damage((e.dent || 0) * (play ? play.t / play.dir.end : 1)); } // the further, the dirtier; and every knock leaves its mark
     PASS.value.set(g.position.x, g.position.z, 0, clamp(Math.abs(me.v) / 60, 0, 1.2)); world.update(clock, cam.position, play ? play.s : me.s, dt, play?.back); carSun.value += (world.sunAt(me.s, g.position.x, g.position.z) - carSun.value) * Math.min(1, dt * 7 || 1); R.toneMappingExposure = T.exposure * (1 + Math.max(tunnelMix * .7, (1 - carSun.value) * .5)); { const u = smokeU, g = me.vis.g, S = me.vis.shell; u.now.value += dt; u.sun.value.copy(world.sun); u.sunC.value.copy(sunL.color).multiplyScalar(sunL.intensity * .23 * (1 - tunnelMix)); u.amb.value.copy(hemi.color).multiplyScalar(hemi.intensity * (T.night ? .5 : .3)); u.lampP.value = me.vis.lamps.P.value; u.lampC.value = me.vis.lamps.C.value; tmp.set(0, .7, S.tail).applyMatrix4(g.matrixWorld); u.tail.value.set(tmp.x, tmp.y, tmp.z, 0); const lit = T.night ? 1 : .3; u.tailC.value.setRGB(burn * .12 * lit, burn * .4 * lit, burn * 2 * lit); }
-    if (mode !== 'menu' && !play && (frames & 1 || forced)) hud(); if (cockpit.g.visible) { cockpit.wheel.rotation.z = -me.steer * 1.5; cockpit.update(me); if (frames % 2 && !skip) { mirrorCam.position.copy(cam.position); mirrorCam.quaternion.copy(g.quaternion); mirrorCam.rotateY(Math.PI); mirrorCam.translateZ(-2.4); const sh = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false; const tm = R.toneMapping; R.toneMapping = THREE.NoToneMapping; R.setRenderTarget(mirrorRT); R.render(scene, mirrorCam); R.setRenderTarget(null); R.toneMapping = tm; R.shadowMap.autoUpdate = sh; } }
+    if (mode !== 'menu' && !play && (frames & 1 || forced)) hud(); if (cockpit.g.visible) { cockpit.wheel.rotation.z = -me.steer * 1.5; cockpit.update(me, cam, world, set.kmh); if (frames % 2 && !skip) { mirrorCam.position.copy(cam.position); mirrorCam.quaternion.copy(g.quaternion); mirrorCam.rotateY(Math.PI); mirrorCam.translateZ(-2.4); const sh = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false; const tm = R.toneMapping; R.toneMapping = THREE.NoToneMapping; R.setRenderTarget(mirrorRT); R.render(scene, mirrorCam); R.setRenderTarget(null); R.toneMapping = tm; R.shadowMap.autoUpdate = sh; } }
   }
   if (mode === 'pause') musicTick({ track: STAGES[stI].id, heat: 0 }); // muffled, and the engines stop: menu clicks stay audible
   driveAudio(me, mode === 'race' || mode === 'count' || mode === 'end', { tunnel: tunnelMix, echo: STAGES[stI].id === 'city' ? 1 : 0, rain: world.T.rain ?? 0, wet: world.T.wet, burn, hear: play?.hear, pitch: play?.pitch, others: play ? all.filter(o => o !== me && !o.dead && !o.out && !o.ghost && Math.abs(o.s - play.s) < 130).map(o => ({ gap: o.s - play.s, dv: (play.cv - vs(o)) * Math.sign(o.s - play.s), side: tmp.subVectors(o.vis.g.position, cam.position).normalize().dot(tmp2.setFromMatrixColumn(cam.matrixWorld, 0)) * Math.hypot(o.s - play.s, 3.2) * .12, rpm: o.rpm ?? .4, voice: o.spec?.voice ?? 0 })) : mode === 'menu' ? [] : all.filter(o => o !== me && !o.dead && !o.out && !o.ghost && Math.abs(o.s - me.s) < 70).map(o => ({ gap: o.s - me.s, dv: (me.v - vs(o)) * Math.sign(o.s - me.s), side: Math.sign(o.d - me.d), rpm: o.rpm ?? .4, voice: o.spec?.voice ?? 0 })) });
