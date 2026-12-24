@@ -9,7 +9,7 @@ An open-road arcade racer for the Mac, in the spirit of the late-90s classics. E
 | | |
 |---|---|
 | ![Kestrel Pass in snow](docs/snow.jpg) | ![The Corniche](docs/corniche.jpg) |
-| ![Neon Basin at night](docs/city.jpg) | ![Redstone Mesa](docs/mesa.jpg) |
+| ![Harbor Loop at the blue hour](docs/city.jpg) | ![Redstone Mesa](docs/mesa.jpg) |
 | ![Timberline](docs/timber.jpg) | ![Main menu](docs/home.jpg) |
 
 ## What's in it
