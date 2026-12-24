@@ -26,7 +26,7 @@ export function makePost(R) {
       int who=-1; for(int i=0;i<6;i++){ highp vec3 c=p.xyz-cars[i].xyz; float y=dot(c,up[i]); if(y>.015&&y<3.6&&abs(dot(c.xz,turn[i].yx))<size[i].x&&abs(c.z*turn[i].y-c.x*turn[i].x)<size[i].y){ who=i; break; } }
       if(sp>0.) k=min(sp/max(distance(p.xyz,eye),1.),.11)*(who<0?1.:size[who].z); // speed blur by true distance: what the car passes in one shutter, over how far away it is. Sky and mountains stay still, cars moving with you stay sharp
       else { k=shut; if(who>=0){ p.xyz-=vel[who]; k*=size[who].z; } // the replay's cameras: where was this very point a frame ago? Whatever the camera follows stays sharp, everything else streaks
-        highp vec4 q=was*vec4(p.xyz,1.); to=q.w>.01?u-(q.xy/q.w*.5+.5):vec2(0.); k*=min(1.,.07/max(length(to)*k,.0001)); }
+        highp vec4 q=was*vec4(p.xyz,1.); to=q.w>.01?u-(q.xy/q.w*.5+.5):(u-.5)*4.; /* road that was still behind the camera then */ k*=min(1.,.07/max(length(to)*k,.0001)); }
       vec3 a=shot(u); if(k*length(to/px)>1.){ float w=1., j=fract(sin(dot(u,vec2(12.9,78.2))+seed)*43758.5);
         for(int i=0;i<8;i++){ vec2 q=u-to*k*((float(i)+j)/8.-(shut>0.?.5:0.)); float g=step(dep-(1.-dep)*.03,texture2D(z,q).r); a+=min(shot(q),vec3(8.))*g; w+=g; } a/=w; } // a nearer thing in the way, such as your car, never smears onto the road behind it
       gl_FragColor=vec4(a,1.); }`);
