@@ -69,7 +69,7 @@ const say = (t, sub = '', s = 1.6) => panel.say(t, sub, s, /^(WRECKED|CHAIN LOST
 let loaded = '', envRT; function loadStage(i, mood = 0) {
   const key = [i, mood, oneWay()].join(); stI = i; moodI = mood; if (key === loaded) return; loaded = key; const st = STAGES[i];
   budget = { pass: st.snowline ? 1.7e6 : 1.85e6, mesa: 2e6, coast: 2.05e6 }[st.id] || 2.25e6; ratio = cap(); resize(); resetReflect(); if (world) { scene.remove(world.root); world.dispose(); }
-  path = buildPath(st); world = buildWorld(st, path, oneWay(), mood); scene.add(world.root); const T = world.T;
+  path = buildPath(st); world = buildWorld(st, path, oneWay(), mood); scene.add(world.root); post.tv = world.tv; const T = world.T; if (T.rain) { budget *= .86; ratio = cap(); resize(); } // drops, spray and mirrors cost more
   scene.fog = new THREE.FogExp2(T.fog, T.fogD); sunL.color.set(T.sun); sunL.intensity = T.sunI; sunL.castShadow = !T.night; { const m = st.look === 'timber' ? 1408 : 2048, sh = sunL.shadow; /* a wall of firs fills the shadow map many times over */ if (sh.mapSize.x !== m) { sh.mapSize.set(m, m); sh.map?.dispose(); sh.map = null; } } hemi.color.set(T.hemi[0]); hemi.groundColor.set(T.hemi[1]); hemi.intensity = T.hemi[2]; R.toneMappingExposure = T.exposure;
   const es = new THREE.Scene(), fl = new THREE.Mesh(new THREE.SphereGeometry(3400, 16, 8, 0, 7, Math.PI / 2, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(T.hemi[1]).multiplyScalar(T.night ? .4 : .7), side: THREE.BackSide })); es.add(world.dome, fl);
   if (T.night) for (let q = 0; q < 14; q++) { const b = new THREE.Mesh(new THREE.BoxGeometry(260, 90, 260), new THREE.MeshBasicMaterial({ color: new THREE.Color([0xffb060, 0x30a0ff, 0xff3080][q % 3]).multiplyScalar(3) })); b.position.set(Math.cos(q * .45) * 1800, 260 + q % 4 * 200, Math.sin(q * .45) * 1800); es.add(b); }
@@ -312,9 +312,10 @@ function direct(dt, real) {
   const D = cam.position.distanceTo(me.vis.g.position), rate = c.cut || !(dt > 0) ? 0 : (D - play.D) / dt; play.D = D; play.on = c.inside || c.mount && who === me; play.cv = c.cut || !(dt > 0) ? 0 : (c.s - was) / dt; play.hear = play.on ? 1 : Math.min(1, 1.5 / (1 + (D / 13) ** 1.6)); play.pitch = lerp(.6, 1, c.slow) * (play.on ? 1 : clamp(343 / (343 + rate), .72, 1.4));
   UI.tv(play.t - reel.t[0], play.dir.end - reel.t[0], who, `${speed(who.v)} ${unit()}`, real);
 }
-function hud() {
+let boardAt = 0; function hud() {
   const racers = [...rivals.filter(r => !r.out), me].sort((a, b) => b.s - a.s), i = racers.indexOf(me), o = racers[i ? i - 1 : 1], hot = mode === 'race' && !opt.brake && !me.crash && me.v > 20 && tooFast(me, path) > 3; let q = 0; if (hot) for (let s = 0; s < 160; s += 10) { const k = at(path.k, me.s + s); if (Math.abs(k) > Math.abs(q)) q = k; }
   panel.draw({ place: place6() + 1, of: racers.length, gap: o ? { name: o.name, m: Math.abs(o.s - me.s) | 0, ahead: i > 0 } : null, time, best: store[bestKey()], lap: path.lap ? Math.floor((me.s - path.line) / path.lap) + 1 : 0, laps: path.laps || 0, goal: goal.textContent, speed: speed(me.v), unit: unit(), gear: me.v < -.3 ? 'R' : me.gear, manual: !me.auto, rpm: me.rpm, nos, burn, shift: me.shift > 0, tow, bend: Math.sign(q), inside: cockpit.g.visible || !!(finC && endCam < 2.1), path, at, me, others: rivals });
+  if (world.order && Math.abs(clock - boardAt) > 1.5) { boardAt = clock; const lap = clamp(Math.floor((me.s - path.line) / path.lap) + 1, 1, path.laps); world.order(racers.map((r, j) => [r === me ? 'YOU' : r.name.toUpperCase(), j ? '+' + ((racers[0].s - r.s) / Math.max(racers[0].v, 20)).toFixed(1) : 'LEADER', r === me]), `LAP ${lap}/${path.laps}`); }
 }
 // ---- the garage: the home and garage screens ----
 const garage = await makeGarage(R), camG = { x: .75, v: 0 }; let inside = false;
@@ -333,7 +334,7 @@ function indoors(dt) {
 const sunny = fineSun(sunL), lightE = { hemi: new THREE.Color(), sun: new THREE.Color() }; scene.onAfterRender = sunny.done;
 function shadows() {
   const T = world.T, who = play?.dir.who ?? me, near = all.filter(e => e.vis.g.visible && !e.dead && !e.out && !e.ghost && e.vis.under && e.vis.g.position.distanceToSquared(cam.position) < 40000); sunny.follow(who.vis, near.map(e => e.vis), world.root);
-  lightE.sky = scene.environment; lightE.env = Math.PI * scene.environmentIntensity * world.roadEnv; lightE.hemi.copy(hemi.color).multiplyScalar(hemi.intensity); lightE.sun.copy(sunL.color).multiplyScalar(world.floodlit ? 0 : sunL.intensity); lightE.dir = world.sun; lightE.moon = +!sunL.castShadow; lightE.night = Math.max(T.night ? 1 : 0, tunnelMix); lightE.head = head.intensity; lightE.flood = !!world.floodlit; lightE.lamps = world.lamps;
+  lightE.sky = scene.environment; lightE.env = Math.PI * scene.environmentIntensity; lightE.hemi.copy(hemi.color).multiplyScalar(hemi.intensity); lightE.sun.copy(sunL.color).multiplyScalar(world.floodlit ? 0 : sunL.intensity); lightE.dir = world.sun; lightE.moon = +!sunL.castShadow; lightE.night = Math.max(T.night ? 1 : 0, tunnelMix); lightE.head = head.intensity; lightE.flood = !!world.floodlit; lightE.lamps = world.lamps;
   shade(R, near.map(e => ({ vis: e.vis, sun: Math.max(0, world.sunAt(e.s, e.vis.g.position.x, e.vis.g.position.z)), burn: e === me ? burn : e.burn, brk: e.brk, head: e === who })), cam.position, lightE, path);
 }
 // ---- loop ----

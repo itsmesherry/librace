@@ -9,7 +9,7 @@ import { patch } from './shade.js';
 const RAD = .345;
 const std = (color, roughness = .5, metalness = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
 const M = {
-  glass: std(0x04060a, .02, .3, { envMapIntensity: 1.5, transparent: true, opacity: .82 }), dark: std(0x0b0b0d, .75), tyre: std(0x101011, .9), rim: std(0xb9bec6, .25, .9), chrome: std(0xdadde2, .12, 1),
+  glass: std(0x04060a, .02, .3, { transparent: true, opacity: .82 }), dark: std(0x0b0b0d, .75), tyre: std(0x101011, .9), rim: std(0xb9bec6, .25, .9), chrome: std(0xdadde2, .12, 1),
   lamp: std(0xffffff, .15, 0, { emissive: 0xfff1d0, emissiveIntensity: .9 }), amber: std(0xff8a10, .4, 0, { emissive: 0xff7a00, emissiveIntensity: .5 }), white: std(0xe9ebee, .35),
 };
 export const carMats = M;
@@ -126,7 +126,7 @@ function split(node, wheel, big) { // -> { paint, glass, ..., trim }
   const out = Object.fromEntries(Object.entries(by).map(([k, l]) => [k, mergeVertices(mergeGeometries(l))])); Object.defineProperty(out, 'plate', { value: plate }); return out;
 }
 // Above about 30 mph the spokes smear into a see-through disc, as they do on film.
-const blurMat = std(0x8a8a8a, .5, .85, { envMapIntensity: .7, transparent: true, vertexColors: true, depthWrite: false, side: THREE.DoubleSide });
+const blurMat = std(0x8a8a8a, .5, .85, { transparent: true, vertexColors: true, depthWrite: false, side: THREE.DoubleSide });
 // Cars that stay on this Mac: models/private is never committed, and the game is complete without it.
 const MINE = await fetch(new URL('../models/private/cars.json', import.meta.url)).then(r => r.json()).catch(() => []); CARS.push(...MINE);
 const plateMat = Object.fromEntries([...MINE.map(c => [c.id, c.plate]), ['halcyon', 'HLC 010'], ['solenne', 'SOL 8GT'], ['ibex', 'IBX 006'], ['corvid', 'CRV 04R'], ['aurelian', 'ARL 001']].map(([k, txt]) => { const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#e8e6dc'; x.fillRect(0, 0, 512, 128); x.fillStyle = '#c8501e'; x.fillRect(0, 0, 44, 128); x.fillStyle = '#16181c'; x.font = '800 104px "DIN Condensed", "Avenir Next Condensed", Helvetica'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, 278, 70, 430); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return [k, std(0xffffff, .5, 0, { map: t })]; }));
@@ -177,7 +177,7 @@ function flames(S, tips) { // one string of puffs per pipe, starting just inside
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('gas', new THREE.Float32BufferAttribute(Q, 4)); g.setIndex(ix); return g;
 }
 const glow = m => { m.vertexColors = true; m.onBeforeCompile = s => { room(s); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float c = saturate(dot(normal, normalize(vViewPosition))); totalEmissiveRadiance *= vColor.r * (.25 + 1.9 * c * c * c); totalEmissiveRadiance.gb += totalEmissiveRadiance.r * .10 * c * c * c * vColor.r; }'); }; m.customProgramCacheKey = () => 'glow'; return m; }; // light guides: a hot core falling to deep red at the edges, and housings that glow faintly
-const tailBase = std(0x5a0505, .3, 0, { envMapIntensity: .5, emissive: 0xff0410, emissiveIntensity: .5 }), tlensMat = clear(std(0x1c0000, .04, 0, { transparent: true, opacity: .46, envMapIntensity: .3, depthWrite: false }), false, .22);
+const tailBase = std(0x5a0505, .3, 0, { emissive: 0xff0410, emissiveIntensity: .5 }), tlensMat = clear(std(0x1c0000, .04, 0, { transparent: true, opacity: .46, depthWrite: false }), false, .22);
 const shell = type => SH[type] || SH[type + '_lo'], blinkM = new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 3.2, .16), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 // Every part of a car carries four levels of detail in one list of triangles: as built, then with surfaces moved by up to 3 mm (shading still counts), 12 mm and 5 cm. Shadows and reflections never need the first.
 const levels = g => g.userData.lv ||= (() => {
@@ -191,7 +191,7 @@ export const SHELL_LEN = t => shell(t).L;
 export function makeCar(type, color, other, finish = 'gloss') {
   const F = FINISH[finish] || FINISH.gloss, sport = !!TIPS[type], on = other ? { near: 0, get value() { return LIVE.on.value * this.near; } } : LIVE.on, live = sport && { fin: { value: new THREE.Vector3(...F) }, wear: { value: new THREE.Vector2() }, soil: { value: new THREE.Color(.17, .13, .09) } };
   const lamps = other ? lampSet() : LIVELAMPS, T = !sport ? trimMat : other ? pbr(std(0xffffff), true, false, true, lamps, on) : trimLive, S = shell(type), g = new THREE.Group(), body = new THREE.Group(), wheels = []; g.add(body); g.rotation.order = 'YXZ';
-  const paint = pbr(live ? new THREE.MeshPhysicalMaterial({ color, envMapIntensity: .72, ...F[3] }) : std(color, finish === 'matte' ? .62 : .09, finish === 'metallic' ? .6 : .35), false, live, false, lamps, on), tail = glow(tailBase.clone());
+  const paint = pbr(live ? new THREE.MeshPhysicalMaterial({ color, ...F[3] }) : std(color, finish === 'matte' ? .62 : .09, finish === 'metallic' ? .6 : .35), false, live, false, lamps, on), tail = glow(tailBase.clone());
   const mats = { ...M, spokes: T, drl: M.lamp, lens: live ? lensLive : lensMat, tlens: tlensMat, trim: T, ...(live && { glass: glassLive }), paint, tail };
   T.shadowSide = paint.shadowSide = mats.glass.shadowSide = THREE.DoubleSide; /* the shell is open underneath: one-sided, the sun shone through it */
   for (const k in S.parts) { const m = new THREE.Mesh(S.parts[k], mats[k]); m.castShadow = k === 'paint' || k === 'trim' || k === 'glass'; m.receiveShadow = k === 'paint' || k === 'trim'; body.add(m); }

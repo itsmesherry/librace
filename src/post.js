@@ -46,7 +46,7 @@ export function makePost(R) {
     U, rt, N,
     setSize(w, h) { rt.setSize(w, h); moved.setSize(w, h); glow.setSize(w >> 2, h >> 2); half.setSize(w >> 1, h >> 1); bokeh.material.uniforms.rad.value.set(.0125 * h / w, .0125); U.px.value.set(1 / w, 1 / h); mip.forEach((m, i) => m.setSize(Math.max(2, w >> i + 2), Math.max(2, h >> i + 2))); },
     render(scene, cam) {
-      R.setRenderTarget(rt); R.render(scene, cam); const auto = R.autoClear; R.autoClear = false; if (U.lens.value.y) { U.clip.value.set(cam.near, cam.far); R.setRenderTarget(half); bokeh.render(R); }
+      R.setRenderTarget(rt); R.render(scene, cam); const auto = R.autoClear; R.autoClear = false; if (this.tv?.seen) { this.tv.seen = 0; const m = down.material.uniforms; m.t.value = rt.texture; m.px.value.set(1 / rt.width, 1 / rt.height); m.th.value = 0; R.setRenderTarget(this.tv); down.render(R); } // for the circuit's big screens if (U.lens.value.y) { U.clip.value.set(cam.near, cam.far); R.setRenderTarget(half); bokeh.render(R); }
       let src = rt; for (let i = 0; i < L; i++) { const m = down.material.uniforms; m.t.value = src.texture; m.px.value.set(1 / src.width, 1 / src.height); m.th.value = i ? 0 : 1; R.setRenderTarget(mip[i]); down.render(R); src = mip[i]; }
       for (let i = L - 1; i > 0; i--) { up.material.uniforms.t.value = mip[i].texture; up.material.uniforms.px.value.set(1 / mip[i].width, 1 / mip[i].height); R.setRenderTarget(mip[i - 1]); up.render(R); }
       R.setRenderTarget(glow); halo.render(R); const u = out.material.uniforms, on = U.sp.value > 0 || U.shut.value > 0; u.t.value = (on ? moved : rt).texture; u.focus.value = +(U.lens.value.y > 0 && !on);
