@@ -16,7 +16,7 @@ for (const [st, seed] of [[0, 3], [5, 8], [24, 2]]) {
     if (c.eye && !c.mount) {
       sample(path, c.s, 0, q); const lat = (c.eye[0] - q.x) * Math.cos(q.h) + (c.eye[2] - q.z) * Math.sin(q.h); assert(Math.abs(lat) < wall + .3, `${k}: the camera left the road at ${t}`); low = Math.min(low, c.eye[1] - height(path, c.s, lat));
       const w = dir.who, p = sample(path, w.s, w.d); p.y += .56; const a = [p.x - c.eye[0], p.y - c.eye[1], p.z - c.eye[2]], D = Math.hypot(...a), v = c.to.map((x, i) => x - c.eye[i]), V = Math.hypot(...v), ang = Math.acos(Math.min(1, (a[0] * v[0] + a[1] * v[1] + a[2] * v[2]) / D / V)) * 57.3; if (ang > c.fov * .5 * 1.6 + 114.6 * Math.atan(2 / D) * .5) lost++;
-      for (const e of cars) if (!e.dead && !e.out) { const z = sample(path, e.s, e.d); near = Math.min(near, Math.hypot(z.x - c.eye[0], z.z - c.eye[2])); }
+      for (const e of cars) if (!e.dead && !e.out) { const z = sample(path, e.s, e.d); near = Math.min(near, Math.hypot(z.x - c.eye[0], Math.max(0, c.eye[1] - z.y - (e.L > 5.5 ? 3.3 : 1.3)), z.z - c.eye[2])); }
       for (let i = 1; i < 8; i++) { const f = i / 8; sample(path, c.s + (w.s - c.s) * f, 0, q); if (c.eye[1] + (p.y - c.eye[1]) * f < q.y - .1) { blind++; break; } } // a crest in the way
     }
     t += 1 / 60 * c.slow;

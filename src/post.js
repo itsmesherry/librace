@@ -23,7 +23,7 @@ export function makePost(R) {
   const moved = new THREE.WebGLRenderTarget(4, 4, HDR), move = pass({ ...U, t: { value: rt.texture } }, `uniform sampler2D t,dof; ${COC} uniform highp mat4 inv,was; uniform highp vec3 eye; uniform highp vec4 cars[6]; uniform vec3 size[6], up[6], vel[6]; uniform vec2 turn[6], vp, px; uniform float shut,sp,seed; ${SOFT}
     vec3 shot(vec2 q){ vec3 a=texture2D(t,q).rgb; return lens.y>0.?soft(a,q):a; } // out of focus and moving at once
     void main(){ float dep=texture2D(z,u).r, k; vec2 to=u-vp; highp vec4 p=inv*vec4(vec3(u,dep)*2.-1.,1.); p.xyz/=p.w;
-      int who=-1; for(int i=0;i<6;i++){ highp vec3 c=p.xyz-cars[i].xyz; float y=dot(c,up[i]); if(y>.07&&y<3.6&&abs(dot(c.xz,turn[i].yx))<size[i].x&&abs(c.z*turn[i].y-c.x*turn[i].x)<size[i].y){ who=i; break; } }
+      int who=-1; for(int i=0;i<6;i++){ highp vec3 c=p.xyz-cars[i].xyz; float y=dot(c,up[i]); if(y>.015&&y<3.6&&abs(dot(c.xz,turn[i].yx))<size[i].x&&abs(c.z*turn[i].y-c.x*turn[i].x)<size[i].y){ who=i; break; } }
       if(sp>0.) k=min(sp/max(distance(p.xyz,eye),1.),.11)*(who<0?1.:size[who].z); // speed blur by true distance: what the car passes in one shutter, over how far away it is. Sky and mountains stay still, cars moving with you stay sharp
       else { k=shut; if(who>=0){ p.xyz-=vel[who]; k*=size[who].z; } // the replay's cameras: where was this very point a frame ago? Whatever the camera follows stays sharp, everything else streaks
         highp vec4 q=was*vec4(p.xyz,1.); to=q.w>.01?u-(q.xy/q.w*.5+.5):vec2(0.); k*=min(1.,.07/max(length(to)*k,.0001)); }
@@ -39,7 +39,7 @@ export function makePost(R) {
         a=(o*y+n*v.x+s*v.y+e*v.z+w*v.w)/(y+v.x+v.y+v.z+v.w); a=clamp(a+(o*4.-n-s-e-w)*.11,min(o,min(min(n,s),min(e,w))),max(o,max(max(n,s),max(e,w)))); }
       if(focus>0.) a=soft(a,u);
       a+=texture2D(g,u).rgb;
-      a*=1.22; a*=1.-.26*smoothstep(.45,1.05,r); a+=nos*vec3(.02,.09,.2)*smoothstep(.35,.9,r); gl_FragColor=vec4(a*tint,1.);
+      a*=1.22; a*=1.-.26*smoothstep(.45,1.05,r); a*=1.+nos*vec3(.0,.05,.14)*smoothstep(.35,.9,r); gl_FragColor=vec4(a*tint,1.);
       gl_FragColor.rgb=mix(AgXToneMapping(gl_FragColor.rgb),NeutralToneMapping(gl_FragColor.rgb),film.x); // film-like highlights, but red paint stays red
       { vec3 q=gl_FragColor.rgb; q.r-=leaf*max(0.,q.g-q.b)*smoothstep(-.06,.05,q.g-q.r); float y=dot(q,vec3(.2126,.7152,.0722)), m=max(q.r,max(q.g,q.b)), s=(m-min(q.r,min(q.g,q.b)))/max(m,.001); q=mix(vec3(y),q,film.z+film.w*(1.-s)*(1.-s)*smoothstep(0.,.12,s)); // weak colours gain most, strong ones and true greys stay put
         q=clamp(q,0.,1.); gl_FragColor.rgb=mix(q,q*q*(3.-2.*q),film.y)+(j-.5)*.005; }
