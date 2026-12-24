@@ -17,12 +17,12 @@ An open-road arcade racer for the Mac, in the spirit of the late-90s classics. E
 - **13 places, each also driven in reverse:** coast, alpine pass, wet city, desert, redwood forest, salt flats, viaducts, sea cliffs and a stadium circuit, most in several kinds of light and weather.
 - **A career of 11 chapters and 61 events:** races, knockouts, duels, time trials, style runs, hunts, speed gates and points cups.
 - **Rivals who drive:** they pick a racing line, brake for corners, cover a pass, use your slipstream and make mistakes. A leader far ahead eases off slightly until the last stretch, and nobody gets extra speed to catch you beyond one percent.
-- **Five cars,** each with upgrades and paint.
+- **Five cars,** each with upgrades and paint. Drive from behind, from the bonnet, or from the driver's seat, with working dials and a wiper that clears the rain off the glass.
 - **Rewind:** hold a key and the last seconds run backwards, so one mistake does not end a race. Three each time, never in a time trial.
 - **A ghost of your best run** that repeats all of it: slides, nitro, braking, jumps and crashes.
 - **Replays filmed like television:** long lenses at the trackside, a camera by the front wheel, slow motion for jumps, slides and the finish. Pause anywhere for photo mode.
-- **Land that looks lived in:** mountains and desert mesas carved by simulated rivers, snow only on the ledges where it could lie, forest only where it could grow, and real blades of grass at the roadside that lean as you pass.
-- **Places with people in them:** crowds at the start and finish, families behind the rail, umbrellas when it rains, and a downtown with parked cars, street trees and shops you can read the names of.
+- **Land that looks lived in:** mountains and desert mesas carved by simulated rivers, snow only on the ledges where it could lie, forest only where it could grow, sand and salt that blow across the road, and real blades of grass at the roadside that lean as you pass.
+- **Places with people in them:** crowds at the start and finish, families behind the rail, umbrellas when it rains, and a downtown with parked cars, street trees, shops you can read the names of and trains overhead, where a suspension bridge crosses a river that mirrors the skyline.
 - **Light that behaves:** wet roads and flooded salt mirror what is around them, every car's shadow is worked out live from its own shape, and headlights, brake lights and street lamps light the road.
 
 ## Play

@@ -234,6 +234,16 @@ export function makeCockpit(rt, mirrorOf) {
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   const add = (q, m, p) => { const o = new THREE.Mesh(q, m); (p || g).add(o); return o; };
   add(CAB.trim, cabMat);
+  // the screen in the dash: a map of the road ahead that turns with the car
+  const nav = document.createElement('canvas'); nav.width = 512; nav.height = 288; const N = nav.getContext('2d'), navT = new THREE.CanvasTexture(nav); navT.colorSpace = THREE.SRGBColorSpace; const chart = add(new THREE.PlaneGeometry(.252, .1417).rotateX(-.14), new THREE.MeshBasicMaterial({ map: navT, toneMapped: false })); chart.position.set(.42, -.2985, -.6245); let beat = 0;
+  const plot = (c, p, others, name, kmh) => {
+    const i0 = clamp(c.s / 5, 0, p.n - 2), h = c.h ?? p.h[i0 | 0], X = 170, Y = 214, k = .42, sn = Math.sin(h), cs = Math.cos(h), q = i0 % 1, at = (i, d) => { const j = clamp(i | 0, 0, p.n - 2), f = i - j, x = p.x[j] + (p.x[j + 1] - p.x[j]) * f + Math.cos(p.h[j]) * d, z = p.z[j] + (p.z[j + 1] - p.z[j]) * f + Math.sin(p.h[j]) * d; return [x, z]; }, [ox, oz] = at(i0, 0), to = ([x, z]) => { x -= ox; z -= oz; return [X + (x * cs + z * sn) * k, Y - (x * sn - z * cs) * k]; };
+    N.fillStyle = '#0d1218'; N.fillRect(0, 0, 512, 288); N.lineCap = N.lineJoin = 'round'; N.strokeStyle = 'rgba(120,150,180,.10)'; N.lineWidth = 1.5; for (let a = -8; a < 9; a++) for (const w of [0, 1]) { const g0 = (w ? oz : ox) - (w ? oz : ox) % 200 + a * 200, e = [-1700, 1700].map(b => to(w ? [ox + b, g0] : [g0, oz + b])); N.beginPath(); N.moveTo(...e[0]); N.lineTo(...e[1]); N.stroke(); }
+    const line = (a, b, w, s) => { N.beginPath(); for (let i = Math.max(0, a); i <= Math.min(p.n - 2, b); i += 2) N.lineTo(...to(at(i, 0))); N.lineWidth = w; N.strokeStyle = s; N.stroke(); }; line((i0 | 0) - 60, i0 + 160, 15, '#2b3744'); line((i0 | 0) - 60, i0, 8, '#5b6b7c'); line(i0 | 0, i0 + 160, 8, '#ff7a3c');
+    for (const o of others) if (!o.out && Math.abs(o.s - c.s) < 720) { N.fillStyle = '#f4ead6'; N.beginPath(); N.arc(...to(at(o.s / 5, o.d * 1.6)), 5, 0, 7); N.fill(); }
+    N.fillStyle = '#fff'; N.strokeStyle = '#0d1218'; N.lineWidth = 3; N.beginPath(); N.moveTo(X, Y - 17); N.lineTo(X + 12, Y + 13); N.lineTo(X, Y + 6); N.lineTo(X - 12, Y + 13); N.closePath(); N.stroke(); N.fill();
+    const far = Math.max(0, p.finish - c.s), s = N.createLinearGradient(300, 0, 360, 0); s.addColorStop(0, 'rgba(13,18,24,0)'); s.addColorStop(1, '#0d1218'); N.fillStyle = s; N.fillRect(300, 0, 212, 288); N.textAlign = 'right'; N.textBaseline = 'alphabetic'; N.fillStyle = '#f4ead6'; N.font = '700 74px "DIN Condensed"'; N.fillText(kmh ? (far / 1000).toFixed(1) : (far / 1609).toFixed(1), 490, 150); N.font = '500 23px "Avenir Next Condensed"'; N.fillStyle = '#8fa0b2'; N.fillText(kmh ? 'km to go' : 'miles to go', 490, 180);
+    const words = name.split(' '); N.font = '600 25px "Avenir Next Condensed"'; N.fillStyle = '#ff9a66'; words.forEach((w, i) => N.fillText(w, 490, 42 + i * 27)); navT.needsUpdate = true; };
   const gauge = add(new THREE.PlaneGeometry(.47, .176).rotateX(-.2), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); gauge.position.set(0, -.212, -.65);
   const col = new THREE.Group(); col.position.set(0, -.385, -.45); col.rotation.x = -.35; g.add(col); const wheel = new THREE.Group(); col.add(wheel);
   add(CAB.wheel, cabMat, wheel);
@@ -253,7 +263,8 @@ export function makeCockpit(rt, mirrorOf) {
   // the windscreen in the rain, and its wiper
   const q = new THREE.PlaneGeometry(1, 1), pane = add(q, screenMat(mirrorOf)); q.attributes.position.array.set([-.83, .62, -.434, 1.95, .62, -.434, -.66, -.24, -1.16, 1.34, -.24, -1.16]); q.attributes.uv.array.set([-.83, 1.126, 1.95, 1.126, -.66, 0, 1.34, 0]); pane.renderOrder = 60; pane.frustumCulled = false;
   const foot = new THREE.Group(), wiper = new THREE.Group(); foot.position.set(.335, -.263, -1.179); foot.rotation.x = .7012; g.add(foot); foot.add(wiper); add(flat(mergeGeometries([box(.011, .84, .02, 0, .5, -.012), box(.026, .56, .012, 0, .27, -.03), box(.05, .05, .03, 0, 0, -.03)]), 0x0a0a0b, .5), trimMat, wiper);
-  return { g, wheel, update(c, cam, world, kmh) {
+  return { g, wheel, update(c, cam, world, kmh, path, others, name) {
+    if (!(beat++ % 4)) plot(c, path, others, name, kmh);
     wheel.updateMatrix(); col.updateMatrix(); for (const { a, wrist, elbow } of arms) { a.position.copy(wrist).applyMatrix4(wheel.matrix).applyMatrix4(col.matrix); a.quaternion.setFromUnitVectors(Z, dir.subVectors(elbow, a.position).normalize()); }
     g.updateMatrixWorld(); CABIN.toCab.value.copy(g.matrixWorld).invert(); CABIN.sunC.value.copy(world.sun).transformDirection(CABIN.toCab.value); CABIN.dials.value = world.T.night ? .03 : 0; CABIN.toCab.value.multiply(cam.matrixWorld);
     pane.visible = foot.visible = carRain.value.x > 0; wiper.rotation.z = -wipeAt(carRain.value.y);

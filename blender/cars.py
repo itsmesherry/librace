@@ -802,7 +802,7 @@ def cockpit():  # driver's-eye interior; origin is the driver's eye, wheel is it
     for x0, x1, s in ((-.60, -.50, -1), (1.27, 1.17, 1)):
         o.append(tube([(x0 + (x1 - x0) * k, 1.12 - .86 * k, -.24 + .56 * k + .05 * math.sin(k * math.pi)) for k in [i / 10 for i in range(11)]], .028, .042, 'interior'))
         o += [box('door', 'leather', (.07, 1.9, .55), (x0 + s * .03, .02, -.55), bev=.03), box('arm', 'interior', (.09, .60, .05), (x0 - s * .05, .18, -.50), bev=.02), box('pull', 'rim', (.018, .20, .022), (x0 - s * .022, .38, -.40), bev=.006), box('sill', 'interior', (.075, 1.9, .02), (x0 + s * .02, .02, -.268), bev=.008)]
-    o += [tube([(-.52 + i / 12 * 1.71, .27 + .05 * math.sin(i / 12 * math.pi), .315 + .012 * math.sin(i / 12 * math.pi)) for i in range(13)], .045, .024, 'interior'), box('roof', 'interior', (1.72, 1.0, .04), (.335, -.25, .345), bev=.01), box('floor', 'interior', (1.9, 2.0, .04), (.34, .1, -.95), bev=0)]
+    o += [tube([(-.52 + i / 12 * 1.71, .27 + .05 * math.sin(i / 12 * math.pi), .315 + .012 * math.sin(i / 12 * math.pi)) for i in range(13)], .045, .024, 'interior'), box('roof', 'interior', (1.72, 1.0, .04), (.335, -.25, .345), bev=.01), box('floor', 'interior', (1.9, 2.0, .04), (.34, .1, -.95), bev=0), box('bulkhead', 'interior', (1.9, .04, .46), (.34, .84, -.74), bev=0)]
     for s, x in ((-1, .11), (1, .57)): o.append(box('visor', 'leather', (.40, .15, .018), (x - .11 + (.17 if s > 0 else -.17), .22, .285), (.12, 0, 0), .007))
     o += [box('mir', 'black', (.385, .022, .118), (.348, .640, .165), (0, 0, -.3), .010), tube([(.345, .64, .20), (.34, .55, .27), (.335, .40, .31)], .008, .008, 'black'), tube([(0, .45, -.385), (0, .75, -.49)], .045, .045, 'black')]
     # steering wheel, in its own plane: x right, z up, facing -y
@@ -856,7 +856,7 @@ def sleeve():  # forearm in a jacket, from the wrist (origin) back toward the el
     inn = [bm.verts.new((v.co.x * .84, -.05, v.co.z * .84)) for v in rs[0]]
     for j in range(40): bm.faces.new((inn[j], inn[(j + 1) % 40], rs[0][(j + 1) % 40], rs[0][j]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces); return obj('armL', bm, 'sleeve')
-MATS['leather'] = ((.045, .040, .038), 0, .62, 0); MATS['thread'] = ((.55, .20, .055), 0, .7, 0); MATS['glove'] = ((.048, .046, .045), 0, .55, 0); MATS['gloveG'] = ((.105, .100, .096), 0, .5, 0); MATS['gloveT'] = ((.62, .16, .04), 0, .6, 0); MATS['sleeve'] = ((.042, .047, .062), 0, .88, 0)
+MATS['leather'] = ((.045, .040, .038), 0, .62, 0); MATS['thread'] = ((.55, .20, .055), 0, .7, 0); MATS['glove'] = ((.27, .135, .062), 0, .55, 0); MATS['gloveG'] = ((.13, .066, .034), 0, .5, 0); MATS['gloveT'] = ((.62, .16, .04), 0, .6, 0); MATS['sleeve'] = ((.042, .047, .062), 0, .88, 0)
 if 'cockpit' in WANT or not WANT:
     reset(); c = (*cockpit(), hand(), sleeve()); [ao(x, 32, .22 if x.name[0] in 'bw' else .05) for x in c]
     at = c[2].data.color_attributes['Color'].data
