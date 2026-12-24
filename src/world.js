@@ -553,7 +553,7 @@ export function buildWorld(st, p, oneWay, mood = 0) {
       const G = own(new THREE.BufferGeometry()); for (const [name, arr, z] of [['position', ps, 3], ['normal', nr, 3], ['color', cl, 3], ['uv', uv, 2], ['l', ld, 2], ['k', k, 1]]) G.setAttribute(name, new THREE.BufferAttribute(arr, z)); G.setIndex(ix); G.computeBoundingSphere(); const me = new THREE.Mesh(G, landM), mid = G.boundingSphere; me.receiveShadow = me.castShadow = true; me.onBeforeRender = (r, s, cam) => cam.getWorldPosition(X).distanceTo(mid.center) < mid.radius + 110 ? G.setDrawRange(0, fine) : G.setDrawRange(fine, all - fine); me.onBeforeShadow = () => G.setDrawRange(fine, all - fine); g.add(me);
     });
   }
-  const roadDark = Array.from({ length: n }, (_, i) => city ? [0, 0] : tun[i] === 2 ? [.25, .5] : tun[i] === 3 ? [.3, .5] : tun[i] ? [2, .55] /* past 1 means: under tunnel lamps */ : [T.night ? 0 : sunDark(p.x[i], p.y[i], p.z[i]), skyDark(p.x[i], p.y[i], p.z[i])]);
+  const roadDark = Array.from({ length: n }, (_, i) => city ? [0, 0] : tun[i] === 2 ? [.25, -.5] /* open to the sea on one side: lit from there */ : tun[i] === 3 ? [.3, .5] : tun[i] ? [2, .55] /* past 1 means: under tunnel lamps */ : [T.night ? 0 : sunDark(p.x[i], p.y[i], p.z[i]), skyDark(p.x[i], p.y[i], p.z[i])]);
   clouds();
   CLOUD.k.value.z = T.night || city || T.sunI < 2 ? 0 : clamp(T.cloud * 1.2, .3, .72);
 
