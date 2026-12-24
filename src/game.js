@@ -71,7 +71,7 @@ const say = (t, sub = '', s = 1.6) => panel.say(t, sub, s, /^(WRECKED|CHAIN LOST
 let loaded = '', envRT; function loadStage(i, mood = 0) {
   const key = [i, mood, oneWay()].join(); stI = i; moodI = mood; if (key === loaded) return; loaded = key; road = `${i}.${mood}.`; const st = STAGES[i];
   budget = { pass: st.snowline ? 1.7e6 : 1.85e6, mesa: 2e6, coast: 2.05e6 }[st.id] || 2.25e6; ratio = cap(); resize(); resetReflect(); if (world) { scene.remove(world.root); world.dispose(); }
-  path = buildPath(st); world = buildWorld(st, path, oneWay(), mood, parked); scene.add(world.root); post.tv = world.tv; const T = world.T; post.recall = T.wet > .3 && !T.snow || T.mirror > .5 || T.shaft > 0; if (T.rain) { budget *= .86; ratio = cap(); resize(); } // drops, spray and mirrors cost more
+  path = buildPath(st); world = buildWorld(st, path, oneWay(), mood, parked); scene.add(world.root); post.tv = world.tv; const T = world.T; post.recall = T.wet > .3 && !T.snow || T.mirror > .5 || T.shaft > 0 || !!world.river; if (T.rain) { budget *= .86; ratio = cap(); resize(); } // drops, spray and mirrors cost more
   scene.fog = new THREE.FogExp2(T.fog, T.fogD); sunL.color.set(T.sun); sunL.intensity = T.sunI; sunL.castShadow = !T.night; { const m = st.look === 'timber' ? 1408 : 2048, sh = sunL.shadow; /* a wall of firs fills the shadow map many times over */ if (sh.mapSize.x !== m) { sh.mapSize.set(m, m); sh.map?.dispose(); sh.map = null; } } hemi.color.set(T.hemi[0]); hemi.groundColor.set(T.hemi[1]); hemi.intensity = T.hemi[2]; R.toneMappingExposure = T.exposure;
   const now = world; skylight(st); world.far?.then(() => { if (world === now) skylight(st); }); // once more when the mountains are in
   head.intensity = T.night ? 420 : 0; grade();
