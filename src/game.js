@@ -68,7 +68,7 @@ const say = (t, sub = '', s = 1.6) => panel.say(t, sub, s, /^(WRECKED|CHAIN LOST
 
 let loaded = '', envRT; function loadStage(i, mood = 0) {
   const key = [i, mood, oneWay()].join(); stI = i; moodI = mood; if (key === loaded) return; loaded = key; const st = STAGES[i];
-  budget = { pass: st.snowline ? 1.7e6 : 1.85e6, mesa: 2e6 }[st.id] || 2.25e6; ratio = cap(); resize(); resetReflect(); if (world) { scene.remove(world.root); world.dispose(); }
+  budget = { pass: st.snowline ? 1.7e6 : 1.85e6, mesa: 2e6, coast: 2.05e6 }[st.id] || 2.25e6; ratio = cap(); resize(); resetReflect(); if (world) { scene.remove(world.root); world.dispose(); }
   path = buildPath(st); world = buildWorld(st, path, oneWay(), mood); scene.add(world.root); const T = world.T;
   scene.fog = new THREE.FogExp2(T.fog, T.fogD); sunL.color.set(T.sun); sunL.intensity = T.sunI; sunL.castShadow = !T.night; { const m = st.look === 'timber' ? 1408 : 2048, sh = sunL.shadow; /* a wall of firs fills the shadow map many times over */ if (sh.mapSize.x !== m) { sh.mapSize.set(m, m); sh.map?.dispose(); sh.map = null; } } hemi.color.set(T.hemi[0]); hemi.groundColor.set(T.hemi[1]); hemi.intensity = T.hemi[2]; R.toneMappingExposure = T.exposure;
   const es = new THREE.Scene(), fl = new THREE.Mesh(new THREE.SphereGeometry(3400, 16, 8, 0, 7, Math.PI / 2, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(T.hemi[1]).multiplyScalar(T.night ? .4 : .7), side: THREE.BackSide })); es.add(world.dome, fl);
@@ -337,12 +337,12 @@ function shadows() {
   shade(R, near.map(e => ({ vis: e.vis, sun: Math.max(0, world.sunAt(e.s, e.vis.g.position.x, e.vis.g.position.z)), burn: e === me ? burn : e.burn, brk: e.brk, head: e === who })), cam.position, lightE, path);
 }
 // ---- loop ----
-let last = performance.now(), slow = 0, frames = 0;
+let last = performance.now(), late = 0, frames = 0;
 function frame(now, forced, skip) {
   if (muted !== away) audio.suspend(muted = away);
   if (away && forced === undefined && mode !== 'race' && ++frames % 20) return; // in the background: idle, so the fanless Mac stays cool
   if (play?.hold) { last = now; UI.pad(pad(), 0); driveAudio(me, false, {}); return post.render(scene, cam); }
-  slo = play ? play.slow : mode === 'end' && finC ? lerp(.32, 1, smooth(1.2, 1.9, endCam)) : 1; const dt = (forced ?? clamp((now - last) / 1000, 0, .05)) * slo; last = now; UI.pad(pad(), dt);
+  slo = play ? play.slow : mode === 'end' && finC ? lerp(.32, 1, smooth(1.2, 1.9, endCam)) : 1; const gap = (now - last) / 1000, dt = (forced ?? clamp(gap, 0, .05)) * slo; last = now; UI.pad(pad(), dt);
   if (mode === 'menu' && !photo && (UI.screen === 'home' || UI.screen === 'garage')) { indoors(dt); musicTick({ track: 'menu', heat: 0 }); return driveAudio(me, false, { hall: garage.lit.x }); }
   if (inside) { inside = false; garage.leave(); grade(); resetReflect(); scene.add(me.vis.g); }
   if (photo) { orbitA += (K1('ArrowRight') - K1('ArrowLeft')) * dt * 1.3; photo.p = clamp(photo.p + (K1('ArrowUp') - K1('ArrowDown')) * dt, -.05, 1.2); const g = me.vis.g.position, r = photo.r, c = Math.cos(photo.p); cam.up.set(0, 1, 0); cam.position.set(g.x - Math.sin(orbitA) * r * c, g.y + .35 + Math.sin(photo.p) * r, g.z + Math.cos(orbitA) * r * c); cam.lookAt(g.x, g.y + .6, g.z); cam.fov = 40; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); cockpit.g.visible = false; me.vis.body.visible = true; for (const w of me.vis.wheels) w.hub.visible = true; post.U.sp.value = 0; post.U.sun.value.z = 0; world.update(clock, cam.position, me.s, 0); return post.render(scene, cam); }
@@ -361,7 +361,7 @@ function frame(now, forced, skip) {
   driveAudio(me, mode === 'race' || mode === 'count' || mode === 'end', { tunnel: tunnelMix, echo: STAGES[stI].id === 'city' ? 1 : 0, rain: world.T.rain ?? 0, wet: world.T.wet, burn, hear: play?.hear, pitch: play?.pitch, others: play ? all.filter(o => o !== me && !o.dead && !o.out && !o.ghost && Math.abs(o.s - play.s) < 130).map(o => ({ gap: o.s - play.s, dv: (play.cv - vs(o)) * Math.sign(o.s - play.s), side: tmp.subVectors(o.vis.g.position, cam.position).normalize().dot(tmp2.setFromMatrixColumn(cam.matrixWorld, 0)) * Math.hypot(o.s - play.s, 3.2) * .12, rpm: o.rpm ?? .4, voice: o.spec?.voice ?? 0 })) : mode === 'menu' ? [] : all.filter(o => o !== me && !o.dead && !o.out && !o.ghost && Math.abs(o.s - me.s) < 70).map(o => ({ gap: o.s - me.s, dv: (me.v - vs(o)) * Math.sign(o.s - me.s), side: Math.sign(o.d - me.d), rpm: o.rpm ?? .4, voice: o.spec?.voice ?? 0 })) });
   if (mode !== 'pause' && !skip) { const lens = Math.tan(cam.fov * Math.PI / 360) / .554; for (const e of all) e.vis.lod(e.vis.g.position.distanceTo(cam.position) * lens); shadows(); if (me.vis.body.visible) { const far = all.filter(e => e.vis.g.visible && e.vis.g.position.distanceToSquared(me.vis.g.position) > 2500).map(e => e.vis.g); smoke.visible = false; world.close(1); for (const g of far) g.visible = false; reflect(R, scene, me.vis); for (const g of far) g.visible = true; world.close(0); smoke.visible = true; } if (mode === 'count') warmUp(); post.render(scene, cam); }
   // Drop internal resolution a notch if this Mac can't hold 60.
-  frames++; if (!forced && (mode === 'race' || play) && dt < .045) { slow = lerp(slow, dt, .015); if (slow > .0175 && ratio > .7 && frames > 150) { ratio = Math.max(.7, ratio * .92); frames = 0; slow = .0165; resize(); } }
+  frames++; if (!forced && (mode === 'race' || play) && gap < .1) { late = lerp(late, +(gap > .022), .008); if (late > .02 && ratio > .7 && frames > 150) { ratio = Math.max(.7, ratio * (late > .3 ? .85 : .94)); frames = late = 0; resize(); } } // more than one frame in fifty is late: draw fewer pixels
 }
 
 // ---- menu ----
