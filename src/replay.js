@@ -13,6 +13,7 @@ export function film(r, time, cars, path, dmg) { // once a frame; keeps twenty p
     const a = e.reel ||= []; for (const k of NUM) a.push(q[k] || 0); a.push(b);
   }
 }
+export function cut(r, time, cars) { let n = r.n; while (n && r.t[n - 1] > time) n--; r.n = r.t.length = r.dmg.length = n; while (r.ev.length && r.ev.at(-1)[0] > time) r.ev.pop(); for (const e of cars) if (e.reel) e.reel.length = n * N; } // after a rewind: what never happened is not on the tape
 const when = (r, t) => { let a = 0, b = r.n - 2; while (a < b) { const m = a + b + 1 >> 1; r.t[m] <= t ? a = m : b = m - 1; } return a + clamp((t - r.t[a]) / (r.t[a + 1] - r.t[a] || 1), 0, .9999); };
 const far = (a, i) => Math.abs(a[i + N] - a[i]) > 15; // a traffic car sent on ahead: nothing lies between the two places
 const get = (e, f, k) => { const i = Math.floor(f) * N, a = e.reel; return lerp(a[i + k], a[i + N + k], far(a, i) ? 0 : f % 1); };

@@ -18,6 +18,7 @@ An open-road arcade racer for the Mac, in the spirit of the late-90s classics. E
 - **A career of 11 chapters and 61 events:** races, knockouts, duels, time trials, style runs, hunts, speed gates and points cups.
 - **Rivals who drive:** they pick a racing line, brake for corners, cover a pass, use your slipstream and make mistakes. A leader far ahead eases off slightly until the last stretch, and nobody gets extra speed to catch you beyond one percent.
 - **Five cars,** each with upgrades and paint.
+- **Rewind:** hold a key and the last seconds run backwards, so one mistake does not end a race. Three each time, never in a time trial.
 - **A ghost of your best run** that repeats all of it: slides, nitro, braking, jumps and crashes.
 - **Replays filmed like television:** long lenses at the trackside, a camera by the front wheel, slow motion for jumps, slides and the finish. Pause anywhere for photo mode.
 - **Land that looks lived in:** mountains and desert mesas carved by simulated rivers, snow only on the ledges where it could lie, forest only where it could grow, and real blades of grass at the roadside that lean as you pass.
@@ -46,6 +47,7 @@ npm start
 | Camera | C | Y |
 | Look back | B | B |
 | Horn | H | LS |
+| Rewind (three a race) | Z, held | D-pad left, held |
 | Back on the road | R | View |
 | Manual gears, then down and up | T, then Q E | LB RB |
 | Music | M | |
@@ -68,7 +70,7 @@ Plain JavaScript modules, [three.js](https://threejs.org) and [Electron](https:/
 | `src/cars.js`, `src/post.js` | Car paint, glass and interiors; motion blur, bloom and grading |
 | `src/audio.js` | Engines, tyres and music, all synthesised live |
 | `src/menu.js`, `src/hud.js` | Menus and race display |
-| `src/replay.js` | The race on tape, and the director who films it |
+| `src/replay.js`, `src/rewind.js` | The race on tape, and the director who films it; running the last seconds backwards |
 | `src/garage.js`, `src/shade.js`, `src/smoke.js` | The underground garage; shadows and light under the cars; tyre smoke |
 | `src/game.js` | Ties it together, frame by frame |
 

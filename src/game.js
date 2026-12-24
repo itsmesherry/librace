@@ -7,12 +7,13 @@ import { PASS } from './grass.js';
 import * as K from './career.js';
 import { field, driveRival } from './rivals.js';
 import { recorder, record, pack, unpack, replay, behind } from './ghost.js';
-import { tape, film, show as rewind, jump, director } from './replay.js';
+import { tape, film, cut, show as rewind, jump, director } from './replay.js';
 import { menus } from './menu.js';
 import { makeHud } from './hud.js';
 import { makeGarage } from './garage.js';
 import { shade, fineSun, glare, BLINK } from './shade.js';
 import { smoke, smokeU, puff, clearSmoke } from './smoke.js';
+import { still, put } from './rewind.js';
 import { makeCar, makeCockpit, parked, SHELL_LEN, carMats, carSun, carDisc, carRain, reflect, resetReflect } from './cars.js';
 import { initAudio, driveAudio, musicTick, sfx, audio, bang } from './audio.js';
 
@@ -60,7 +61,7 @@ let rule; const quick = () => { const type = ['race', 'trial', 'knockout', 'styl
 let stI = STAGES[store.st] ? store.st : 0, moodI = store.mood ?? 0, carI = CARS[store.car] ? store.car : 0, paint = store.paint ?? CARS[carI].color, rivals = [], nos = .5, burn = 0, mode = 'menu', world, path, buzz = 0, me, traffic = [], all = [];
 let time = 0, clock = 0, count = 0, view = store.view || 0, shake = 0, tunnelMix = 0, endCam = 0, storm = { t: 0, next: 5, at: -9, km: 1, boom: 0, twice: .1, show: 0 }, muted = false, look = 0, wrong = 0;
 const camP = new THREE.Vector3(), tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), Q = {}, keys = {};
-const camR = { x: 0, v: 0 }, camA = { x: 0, v: 0 }, camF = { x: 58, v: 0 }; let hitT = -9, held = 0, airT = 0, placeWas = -1, slo = 1, finC = null, camH = 0, tow = 0, launch = 0, press = 9, out = 0, chain = { p: 0, m: 1, t: 0 }, score = 0, gate = 0, gates = [], lapT = 0, laps = [], rec, ghost = null, reel = tape(), play = null, ending = null, away = false, orbitA = 0, photo = null, dmg = 0, headK = 1;
+const camR = { x: 0, v: 0 }, camA = { x: 0, v: 0 }, camF = { x: 58, v: 0 }; let hitT = -9, held = 0, airT = 0, placeWas = -1, slo = 1, finC = null, camH = 0, tow = 0, launch = 0, press = 9, out = 0, chain = { p: 0, m: 1, t: 0 }, score = 0, gate = 0, gates = [], lapT = 0, laps = [], rec, ghost = null, reel = tape(), play = null, ending = null, away = false, orbitA = 0, photo = null, dmg = 0, headK = 1, past = [], rew = null, spare = 3, calm = 0;
 const moods = i => MOODS[STAGES[i].look || STAGES[i].id];
 rule = quick();
 const panel = makeHud({ $, set }), goal = { textContent: '' }; let feedT = 0;
@@ -94,7 +95,7 @@ const TT = ['sedan', 'hatch', 'van', 'sedan', 'truck', 'hatch', 'bus'], ghostM =
   fragmentShader: 'varying vec3 n, v; void main(){ float f = pow(1. - abs(dot(normalize(n), normalize(v))), 1.6); gl_FragColor = vec4(mix(vec3(.12, .5, .85), vec3(.8, 1.3, 1.6), f), .3 + .6 * f); }' });
 function setup() { // place everything for the menu or a race
   ratio = cap(); resize();
-  play = null; reel = tape(); ghost = null; rec = recorder(); score = tow = launch = out = dmg = held = airT = 0; placeWas = -1; slo = 1; finC = null; feedT = 0; panel.clear(); goal.textContent = ''; press = 9; chain = { p: 0, m: 1, t: 0 }; if (me) me.vis.g.remove(cockpit.g); all.forEach(drop); all = []; traffic = [];
+  play = rew = null; past = []; spare = 3; calm = 0; reel = tape(); ghost = null; rec = recorder(); score = tow = launch = out = dmg = held = airT = 0; placeWas = -1; slo = 1; finC = null; feedT = 0; panel.clear(); goal.textContent = ''; press = 9; chain = { p: 0, m: 1, t: 0 }; if (me) me.vis.g.remove(cockpit.g); all.forEach(drop); all = []; traffic = [];
   const ci = carI, id = CARS[ci].id, wet = world.T.grip, race = mode !== 'menu', sp0 = q => ({ ...q, grip: q.grip * wet, wet });
   me = add(newCar(K.tuned(CARS[ci], career.up[id], wet), START, LANE[0]), id, paint, false, store.finish); me.name = 'You'; me.st = { start: 0, drift: 0, near: 0, tow: 0, lead: 0, clean: 0, nitro: 0, air: 0 }; me.auto = !store.manual; me.vis.g.add(cockpit.g); cockpit.g.position.set(...me.vis.shell.eye);
   rivals = race ? field(rule, { car: ci, up: career.up[id], wet, paint, path }) : []; for (const r of rivals) add(r, r.spec.id, r.color, true);
@@ -131,13 +132,13 @@ function act(c) {
   if (c === 'KeyC') { view = store.view = (view + 1) % 3; save(); } if (c === 'KeyH') { sfx.horn(); for (const t of traffic) if (t.dir > 0 && t.s > me.s && t.s < me.s + 60 && Math.abs(t.d - me.d) < 2 && !t.sig && clear(t, other(t))) { t.to = other(t); t.sig = .5; } }
   if (c === 'KeyT') { me.auto = !me.auto; store.manual = !me.auto; save(); say(me.auto ? 'AUTOMATIC' : 'MANUAL', me.auto ? '' : 'E up, Q down', 1); }
   if (!me.auto && mode === 'race') { if (c === 'KeyE' && me.gear < me.spec.gears.length) { me.gear++; me.shift = .13; } if (c === 'KeyQ' && me.gear > 1 && me.v / me.spec.gears[me.gear - 2] < 1.02) { me.gear--; me.shift = .08; } }
-  if (c === 'KeyR' && mode === 'race' && !me.crash) { me.v = 0; me.psi = me.phi = me.yaw = me.steer = 0; me.d = LANE[0]; me.gear = 1; me.y = null; me.vy = 0; me.gy = undefined; me.drift = 0; }
+  if (c === 'KeyZ') wind(); if (c === 'KeyR' && mode === 'race' && !me.crash) { me.v = 0; me.psi = me.phi = me.yaw = me.steer = 0; me.d = LANE[0]; me.gear = 1; me.y = null; me.vy = 0; me.gy = undefined; me.drift = 0; }
 }
 function readInput(dt) {
   let st = KD('ArrowRight', 'KeyD') - KD('ArrowLeft', 'KeyA'), thr = KD('ArrowUp', 'KeyW'), brk = KD('ArrowDown', 'KeyS'), hand = KD('Space'), nx = KD('ShiftLeft', 'ShiftRight'); look = KD('KeyB'); const g = pad();
   if (g) {
     const b = i => g.buttons[i]?.value || 0, ax = g.axes[0]; if (Math.abs(ax) > .1) st = Math.sign(ax) * ((Math.abs(ax) - .1) / .9) ** 1.5; const foot = x => clamp((x - .04) / .92, 0, 1) ** 1.3; /* fine control early in the travel */ thr = Math.max(thr, foot(b(7))); brk = Math.max(brk, foot(b(6))); hand ||= b(0); nx ||= b(2); look ||= b(1);
-    if (mode === 'count' && b(7) > .5 && !padWas[7]) press = count; [[3, 'KeyC'], [5, 'KeyE'], [4, 'KeyQ'], [10, 'KeyH'], [8, 'KeyR']].forEach(([i, k]) => { if (b(i) > .5 && !padWas[i]) act(k); }); if (b(9) > .5 && !padWas[9]) pause(); padWas = g.buttons.map(q => q.value > .5);
+    if (mode === 'count' && b(7) > .5 && !padWas[7]) press = count; [[3, 'KeyC'], [5, 'KeyE'], [4, 'KeyQ'], [10, 'KeyH'], [8, 'KeyR'], [14, 'KeyZ']].forEach(([i, k]) => { if (b(i) > .5 && !padWas[i]) act(k); }); if (b(9) > .5 && !padWas[9]) pause(); padWas = g.buttons.map(q => q.value > .5);
   }
   steerTo(me, st, dt); const go = nx && nos > .01 && !me.crash && mode === 'race'; if (go && !burn) sfx.whoosh(); burn = go ? Math.min(1, burn + dt * 6) : Math.max(0, burn - dt * 4); nos = clamp(nos + (go ? -.24 / (1 + (me.spec.nitro || 0) * .15) : .018 + tow * .05) * dt, 0, 1); me.boost = 1 + burn * (.95 + (me.spec.nitro || 0) * .1) + tow * .2 + (launch > 0 ? .5 : 0); if (go) thr = 1;
   const i = { thr, brk, hand }; if (opt.assist) return opt.brake ? brakeHelp(me, i, path) : i; return assist(me, i, path, dt, !!opt.brake);
@@ -213,6 +214,15 @@ function drive(t, dt) {
   t.s += t.v * t.dir * dt;
 }
 const pick = a => a[Math.random() * a.length | 0], side = d => d > 0 ? 'right' : 'left';
+// ---- rewind: three times a race, the last seconds run backwards for as long as the key is held ----
+const holding = () => keys.KeyZ || pad()?.buttons[14]?.value > .5;
+function keep() { past.push({ cars: all.map(still), n: [time, nos, burn, launch, tow, dmg, score, gate, lapT, out, held, airT, placeWas, hitT, reel.now], chain: { ...chain }, gates: gates.length, laps: laps.length }); if (past.length > 480) past.shift(); }
+function wind() { if (mode !== 'race' || rew || past.length < 60 || rule.type === 'trial') return; if (!spare) { feedT = 0; return feed('No rewinds left'); } spare--; rew = { t: 0, from: time }; clearSmoke(); shake = 0; post.U.film.value.z *= .3; post.U.tint.value.multiply(tmp.set(.9, 1, 1.12)); say('REWIND', spare ? `${spare} left` : 'The last one', 1.2); sfx.whoosh(); }
+function unwind(dt) {
+  rew.t += dt; const to = rew.from - rew.t * 3; while (past.length > 1 && past.at(-1).n[0] > to) past.pop(); const q = past.at(-1); all.forEach((e, i) => { put(e, q.cars[i]); e.vis.g.visible = !e.dead && !e.out; });
+  [time, nos, burn, launch, tow, dmg, score, gate, lapT, out, held, airT, placeWas, hitT, reel.now] = q.n; chain = { ...q.chain }; gates.length = q.gates; laps.length = q.laps; if (past.length > 1 && (rew.t < 1 || holding())) return;
+  rew = null; calm = 1; cut(reel, reel.now, all.filter(e => !e.ghost)); me.vis.damage?.(dmg); for (const e of all) e.sk1 = e['sk-1'] = null; grade(); sfx.whoosh(); // and a moment of slow motion to find the wheel again
+}
 function tally(dt) { // once a frame: skill rewards, places, side goals
   if (me.drift && Math.abs(me.slip) > .15 && !me.crash) { held += dt; me.st.drift = Math.max(me.st.drift, held); if (held > .5) { panel.pop(`DRIFT ${Math.abs(me.slip) * 57.3 | 0}°  ${held.toFixed(1)} s`); } }
   else if (held) { if (held > .7 && !me.scrape && !me.crash) { const q = Math.min(1, held / 2.6); nos = Math.min(1, nos + q * .35); launch = Math.max(launch, q * .9); panel.pop(`DRIFT ${held.toFixed(1)} s  +NITRO`); sfx.whoosh(); } held = 0; }
@@ -249,10 +259,10 @@ function place(e, dt) {
   }
   if (e.crash > 0) { e.roll = (e.roll || 0) + e.spin * dt * (e.air ? 1 : .35); if (e.crash < .6) e.roll *= 1 - dt * 6; v.g.rotation.z += e.roll; v.g.rotation.y += e.roll * .35; const sn = Math.abs(Math.sin(e.roll)), cs = Math.cos(e.roll); v.g.position.y += Math.max(0, ...ROLL.map(([x, y]) => x * sn - y * cs)); } else e.roll = 0;
   e.sw = (e.sw || 0) + (dt > 0 ? clamp(-(e.delta || 0) - (e.sw || 0), -6 * dt, 6 * dt) : 0); // the wheels you see turn no faster than hands can turn them
-  const fast = Math.abs(e.v) > 13; for (const w of v.wheels) { w.spokes.visible = !fast; w.blur.visible = fast; w.spin.rotation.x -= e.v * dt / .345; if (w.front) w.hub.rotation.y = e.sw; } if (v.turn) { v.turn[0].visible = !fast; v.turn[1].visible = fast; }
+  const fast = Math.abs(e.v) > 13; for (const w of v.wheels) { w.spokes.visible = !fast; w.blur.visible = fast; w.spin.rotation.x -= e.v * dt * (rew ? -3 : 1) / .345; if (w.front) w.hub.rotation.y = e.sw; } if (v.turn) { v.turn[0].visible = !fast; v.turn[1].visible = fast; }
   v.mats.tail.emissiveIntensity = (t ? e.brk : e.brk > .05) ? 4.5 : world.T.night ? 1.5 : .8;
   if (!t) { if (e.shift && !e.shot && e.thr > .7 && e.v > 14 && Math.random() < .6) e.pop = 1; e.shot = e.shift; if (e === me && bang.v) e.pop = bang.v; bang.v = e === me ? 0 : bang.v; e.pop = Math.max(0, (e.pop || 0) - dt / .11); v.flame.burn(e === me ? burn : Math.min(1, e.burn || 0), e.pop); } // unburnt fuel goes off in the pipe on a gear change, and when you lift
-  if (dt && mode !== 'menu') tyres(e, v, t, dt);
+  if (dt && mode !== 'menu' && !rew) tyres(e, v, t, dt);
 }
 const DUST = { pass: [.86, .9, .96], mesa: [.6, .33, .2], canyon: [.6, .36, .23], salt: [.82, .8, .74], timber: [.3, .24, .17], city: [.4, .39, .37] };
 function tyres(e, v, t, dt) { // what the tyres throw up: smoke when they slide, the road's own dust beside it, spray in the wet. Q is where the car is
@@ -266,7 +276,7 @@ function tyres(e, v, t, dt) { // what the tyres throw up: smoke when they slide,
   if (carRain.value.x > .4 && e.v > 9 && near < 170 && !e.air && !e.ghost) from('mist', (e === me ? 34 : near < 60 ? 20 : 9) * Math.min(1.3, e.v / 45), (s, x, y, z, ago) => puff(x, y + .12, z, [gx * .5 + rnd(1.6), .6 + Math.random() * 1.6 * Math.min(1, e.v / 40), gz * .5 + rnd(1.6)], .5 + Math.random() * .6, .4, 2.6 + Math.random() * 1.2, [.66, .7, .75], .105 * Math.min(1.4, e.v / 40), 0, ago));
   if (e.scrape && !e.ghost && Math.random() < .7) sparks(e, 1);
 }
-function events() { for (const [k, v] of me.ev) { dbg?.ev(k, v); reel.ev.push([reel.now, k, v]); if (k === 'wall') { hurt(v); sfx.hit(v); shake = Math.max(shake, Math.min(1, v / 14)); sparks(me, v); } if (k === 'crash') { hurt(60); sfx.hit(26); shake = 1; sparks(me, 26); say('WRECKED', me.why || '', 2.4); store.wrecks = [...(store.wrecks || []).slice(-39), { at: new Date().toISOString(), road: STAGES[rule.st].name, mood: moodI, m: me.s | 0, side: +me.d.toFixed(1), force: +v.toFixed(1), why: me.why }]; save(); /* a log to look at when someone says they hit nothing */ } if (k === 'land') { me.crash ? sfx.tumble(v) : sfx.land(v); if (me.sus) me.sus[5] -= v * .16; shake = Math.max(shake, v / 18); rumble(v / 9, 120); } } for (const e of [me, ...rivals]) e.ev.length = 0; }
+function events() { for (const [k, v] of me.ev) { dbg?.ev(k, v); reel.ev.push([reel.now, k, v]); if (k === 'wall') { hurt(v); sfx.hit(v); shake = Math.max(shake, Math.min(1, v / 14)); sparks(me, v); } if (k === 'crash') { hurt(60); sfx.hit(26); shake = 1; sparks(me, 26); say('WRECKED', me.why || '', 2.4); if (spare && rule.type !== 'trial') { feedT = 0; feed(pad() ? 'Hold D-pad left to rewind' : 'Hold Z to rewind', 2.6); } store.wrecks = [...(store.wrecks || []).slice(-39), { at: new Date().toISOString(), road: STAGES[rule.st].name, mood: moodI, m: me.s | 0, side: +me.d.toFixed(1), force: +v.toFixed(1), why: me.why }]; save(); /* a log to look at when someone says they hit nothing */ } if (k === 'land') { me.crash ? sfx.tumble(v) : sfx.land(v); if (me.sus) me.sus[5] -= v * .16; shake = Math.max(shake, v / 18); rumble(v / 9, 120); } } for (const e of [me, ...rivals]) e.ev.length = 0; }
 const NOBOB = new Float32Array(7); let chat;
 function feel(dt) { // what the tyres say, through the gamepad
   if ((buzz -= dt) > 0 || mode !== 'race' || !set.rumble || me.air || me.crash) return; const v = Math.abs(me.v), a = me.scrape ? .5 : me.off ? .22 + v * .005 : me.abs > .3 && v > 5 ? (chat = !chat) ? .1 + me.abs * .25 : .04 : me.shift && me.thr > .6 ? .16 : Math.min(.4, smooth(.85, 1.02, me.use) * .1 + me.skid * .22 + Math.max(0, Math.abs(me.slip) - .12) * .9) * smooth(5, 15, v) || burn * .12; if (a > .05) { buzz = .09; rumble(a, 110); }
@@ -352,12 +362,12 @@ function frame(now, forced, skip) {
   if (muted !== away) audio.suspend(muted = away);
   if (away && forced === undefined && mode !== 'race' && ++frames % 20) return; // in the background: idle, so the fanless Mac stays cool
   if (play?.hold) { last = now; UI.pad(pad(), 0); driveAudio(me, false, {}); return post.render(scene, cam); }
-  slo = play ? play.slow : mode === 'end' && finC ? lerp(.32, 1, smooth(1.2, 1.9, endCam)) : 1; const gap = (now - last) / 1000, dt = (forced ?? clamp(gap, 0, .05)) * slo; last = now; UI.pad(pad(), dt);
+  slo = play ? play.slow : mode === 'end' && finC ? lerp(.32, 1, smooth(1.2, 1.9, endCam)) : 1 - .65 * calm; const gap = (now - last) / 1000, dt = (forced ?? clamp(gap, 0, .05)) * slo; last = now; UI.pad(pad(), dt);
   if (mode === 'menu' && !photo && (UI.screen === 'home' || UI.screen === 'garage')) { indoors(dt); musicTick({ track: 'menu', heat: 0 }); return driveAudio(me, false, { hall: garage.lit.x }); }
   if (inside) { inside = false; garage.leave(); grade(); resetReflect(); scene.add(me.vis.g); }
   if (photo) { orbitA += (K1('ArrowRight') - K1('ArrowLeft')) * dt * 1.3; photo.p = clamp(photo.p + (K1('ArrowUp') - K1('ArrowDown')) * dt, -.05, 1.2); const g = me.vis.g.position, r = photo.r, c = Math.cos(photo.p); cam.up.set(0, 1, 0); cam.position.set(g.x - Math.sin(orbitA) * r * c, g.y + .35 + Math.sin(photo.p) * r, g.z + Math.cos(orbitA) * r * c); cam.lookAt(g.x, g.y + .6, g.z); cam.fov = 40; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); cockpit.g.visible = false; me.vis.body.visible = true; for (const w of me.vis.wheels) w.hub.visible = true; post.U.sp.value = 0; post.U.sun.value.z = 0; world.update(clock, cam.position, me.s, 0); return post.render(scene, cam); }
   if (mode !== 'pause') {
-    clock += dt; if (play) played(dt); else if (mode !== 'menu') { const n = Math.max(1, Math.round(dt / HZ)); for (let i = 0; i < n; i++) step(dt / n); if (mode === 'race') tally(dt); events(); /* whole steps every frame: a fixed step would beat against 60 Hz and judder */ if (mode === 'race' || mode === 'end' && endCam < 3.4) { me.burn = burn; reel.now = (reel.now || 0) + dt; film(reel, reel.now, reel.cars ||= all.filter(e => !e.ghost), path, dmg); } }
+    clock += dt; calm = Math.max(0, calm - dt / slo / .8); if (play) played(dt); else if (rew) unwind(dt); else if (mode !== 'menu') { const n = Math.max(1, Math.round(dt / HZ)); for (let i = 0; i < n; i++) step(dt / n); if (mode === 'race') tally(dt); events(); if (mode === 'race') keep(); /* whole steps every frame: a fixed step would beat against 60 Hz and judder */ if (mode === 'race' || mode === 'end' && endCam < 3.4) { me.burn = burn; reel.now = (reel.now || 0) + dt; film(reel, reel.now, reel.cars ||= all.filter(e => !e.ghost), path, dmg); } }
     BLINK.clear(); for (const e of all) place(e, dt); play ? direct(dt, dt / slo) : camera(dt); dbg?.frame(dt); feel(dt); musicTick({ track: mode === 'menu' ? 'menu' : STAGES[stI].id, heat: clamp(me.v / 80, 0, 1) });
     panel.tick(dt); feedT -= dt;
     const g = (play?.dir.who ?? me).vis.g; sunL.target.position.copy(g.position); tmp.set(Math.sin(camH), 0, -Math.cos(camH)).multiplyScalar(mode === 'menu' || play ? 0 : 26); sunL.target.position.add(tmp); sunL.target.position.set(...sunL.target.position.toArray().map(v => Math.round(v * 4) / 4)); sunL.position.copy(sunL.target.position).addScaledVector(world.sun, 200);
