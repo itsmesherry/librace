@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries as merge } from 'three/addons/utils/BufferGeometryUtils.js';
 import { STEP, ROAD, rng, noise, fbm, smooth, clamp, lerp } from './sim.js';
 import * as W from './world.js';
+import { CARLIGHTS } from './shade.js';
 import { sward } from './grass.js';
 import { dealer, bystanders } from './people.js';
 
@@ -210,7 +211,7 @@ export function buildRing(st, p, mood = 0) {
     { float u=rS-${s0}; if(u>-110.&&u<8.){ float ck=smoothstep(.02,-.02,abs(u)-.8); vec2 cq=floor(vec2(rD,u)/.4); float ch=mod(cq.x+cq.y,2.); pt=max(pt,ck*step(aD,8.)*ch); dry=mix(dry,vec3(.02),ck*(1.-ch)*.8); // chequered line, then a box for every car
       float k=floor((rS-60.)/9.+.5), c0=60.+k*9.; if(k>=0.&&k<10.){ float sd=mod(k,2.)<.5?1.8:-1.8, x=abs(rD-sd), f=rS-c0-2.55, fs=fwidth(rS)+.004; float bar=smoothstep(fs,-fs,abs(f)-.07)*smoothstep(fw,-fw,x-1.35), leg=smoothstep(fw,-fw,abs(x-1.28)-.07)*step(-1.5,f)*step(f,.07); pt=max(pt,max(bar,leg)); } } }
     pt*=.35+.65*smoothstep(.35,.7,sT.r+wT.b*.4-rub*.35); diffuseColor.rgb=mix(dry*${wet ? '.62' : '1.'},vec3(.50,.49,.46)*(.7+.45*sT.r)*(.8+.3*wB)*(1.-.6*rub),pt); float pud=texture2D(uCl,vec2(rD*.11,rS*.013)).r*.55+wT.b*.45-.1*exp(-q1*q1/3.);`,
-    `normal=bump(normal,(sT.gb-.5)*${wet ? '(.04+.6*smoothstep(.34,.60,pud))' : '1.4'}*(1.-.5*max(pt,rub)),vec2(rD,rS)/2.1,-vViewPosition); roughnessFactor*=${wet ? 'mix(.035,.30,smoothstep(.34,.60,pud))' : '(1.-.24*rub)*(1.12-.3*sT.r)*(1.-.15*pt)'};`, LITS + (wet ? W.WETSHINE : ''));
+    `normal=bump(normal,(sT.gb-.5)*${wet ? '(.04+.6*smoothstep(.34,.60,pud))' : '1.4'}*(1.-.5*max(pt,rub)),vec2(rD,rS)/2.1,-vViewPosition); roughnessFactor*=${wet ? 'mix(.035,.30,smoothstep(.34,.60,pud))' : '(1.-.24*rub)*(1.12-.3*sT.r)*(1.-.15*pt)'};`, LITS + (wet ? W.WETSHINE : '') + (night ? CARLIGHTS('pt', .07) : ''));
 
   // Beside the tarmac: kerb, a strip of asphalt, then gravel or rough grass. One surface, told apart by a table with a row for every 5 m of each side.
   const sideT = strip(2, side), sideM = own(new THREE.MeshStandardMaterial({ map: W.tarT, roughness: 1 })); sideM.color.copy(roadM.color);
