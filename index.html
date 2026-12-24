@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>COASTBREAKER</title>
+<html lang="en"><head><meta charset="utf-8"><title>LIBRACE</title>
 <script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
 <style>
 /* The road or the garage fills the screen; words stand on soft shade at its edges, with no boxes. One accent: orange is whatever Enter would press.
@@ -12,7 +12,7 @@ body{background:var(--ink);overflow:hidden;color:var(--paper);font:500 1.05rem/1
 canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 .hide{display:none!important}
 h1,h2,h3{font:italic 900 3rem/.95 var(--name);letter-spacing:-.01em}
-h1{font-size:6.6rem;line-height:.8}h1 b{display:block;color:var(--o);font-weight:900}h2{text-transform:uppercase}h3{font-size:2.7rem;text-transform:uppercase}
+h1{font-size:7.6rem;line-height:.8}h1 b{color:var(--o);font-weight:900}h2{text-transform:uppercase}h3{font-size:2.7rem;text-transform:uppercase}
 h4{font:600 .95rem/1 var(--txt);color:var(--mute);padding:1.1rem 1.6rem .5rem}
 kbd{display:inline-block;min-width:1.55em;padding:.1em .42em;background:var(--paper);color:var(--ink);font:600 .85rem/1.35 var(--txt);text-shadow:none;text-align:center;white-space:nowrap}
 button{font:inherit;color:inherit;background:none;border:0;border-radius:0;cursor:pointer;text-align:left;position:relative;isolation:isolate}
@@ -101,7 +101,7 @@ dl{display:grid}dl>div{display:flex;justify-content:space-between;gap:2rem;paddi
 
 /* ---- loading: a full programme page; the kerb is moved by the compositor, so it keeps running while the road is built ---- */
 #load{position:fixed;inset:0;z-index:7;background:var(--ink);display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:2rem;padding:3.6rem 4rem 4.6rem;overflow:hidden;transition:opacity .2s;pointer-events:none}#load[style*="opacity: 0"]{visibility:hidden;transition:opacity .2s,visibility 0s .2s}
-#load h2{font-size:9.5rem;line-height:.84}#load h1{grid-row:1/-1;place-self:center;font-size:11rem}#load p{font-size:1.5rem;margin-top:1.3rem}#load .map{height:100%;stroke-width:4}#load .map circle{r:6;stroke-width:0}
+#load h2{font-size:9.5rem;line-height:.84}#load h1{grid-row:1/-1;place-self:center;font-size:14rem}#load p{font-size:1.5rem;margin-top:1.3rem}#load .map{height:100%;stroke-width:4}#load .map circle{r:6;stroke-width:0}
 #load dl{grid-auto-flow:column;justify-content:space-between;gap:3rem}#load dl>div{border:0;display:block;padding:0}#load dt{color:var(--mute);font-size:1.1rem}#load dd{font:700 2rem/1.15 var(--din);text-align:left}
 #load::after{content:"";position:absolute;left:-10rem;right:0;bottom:0;height:1.6rem;background:var(--kerb)}#load:not([style*="opacity: 0"])::after{animation:run .5s linear infinite}@keyframes run{to{transform:translateX(4.2567rem)}}
 body:has(.scr.quick) #load{z-index:0;background:rgba(21,23,27,.55)}body:has(.scr.quick) #load::after{display:none}
@@ -115,5 +115,5 @@ body:has(.scr.quick) #load{z-index:0;background:rgba(21,23,27,.55)}body:has(.scr
  <div id="feed"></div><div id="bend">BRAKE</div><div id="msg"></div>
  <div id="low"><div id="pop"></div><div id="tow">Slipstream</div><div id="hint"></div></div></div>
 <div id="ui"></div>
-<div id="load"><h1>COAST<b>BREAKER</b></h1></div>
+<div id="load"><h1>LIB<b>RACE</b></h1></div>
 <script type="module" src="src/game.js"></script></body></html>

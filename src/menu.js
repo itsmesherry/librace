@@ -35,7 +35,7 @@ export function menus(G) {
   const V = {
     home() {
       const e = cont(), s = K.stars(C), near = K.CHAPTERS.filter(q => q.stars > s).sort((x, y) => x.stars - y.stars)[0], cup = e && left(e);
-      return `<section class="slab home"><h1>COAST<b>BREAKER</b></h1><nav>${e ? b('next', `${s || cup ? 'Continue' : 'Start driving'}<small>${e.name}${cup ? `, round ${cup.round + 1} of ${e.rounds.length}` : ''}</small>`, 'first') : ''}${b('career', 'Career')}${b('quick', 'Quick race')}${b('garage', 'Garage')}${b('settings', 'Settings')}${b('quit', 'Quit')}</nav>${leg(['↑ ↓', 'Stick', 'Choose'], ['Enter', 'A', 'Open'])}</section>
+      return `<section class="slab home"><h1>LIB<b>RACE</b></h1><nav>${e ? b('next', `${s || cup ? 'Continue' : 'Start driving'}<small>${e.name}${cup ? `, round ${cup.round + 1} of ${e.rounds.length}` : ''}</small>`, 'first') : ''}${b('career', 'Career')}${b('quick', 'Quick race')}${b('garage', 'Garage')}${b('settings', 'Settings')}${b('quit', 'Quit')}</nav>${leg(['↑ ↓', 'Stick', 'Choose'], ['Enter', 'A', 'Open'])}</section>
       ${e ? `<section class="page ticket"><h3>${e.name}</h3><p>${K.TYPES[e.type][0]}, ${where(at0(e))}</p>${course(at0(e)).map}${dl([['Gold pays', n(e.pay) + ' CR'], ['Career', `${s} of ${K.STARS} stars`], near && [nice(near.name), `opens in ${near.stars - s} star${near.stars - s > 1 ? 's' : ''}`]])}<div class="prog" style="--v:${s / K.STARS * 100}%"></div></section>` : `<section class="page ticket"><h3>All gold</h3><p>Every medal in the career is yours.</p></section>`}`;
     },
     career() {

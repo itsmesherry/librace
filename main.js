@@ -4,11 +4,11 @@ import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'no
 import { join } from 'node:path';
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 const debug = process.argv.includes('--recorder');
-const logs = join(app.getPath('home'), 'Library/Logs/COASTBREAKER');
+const logs = join(app.getPath('home'), 'Library/Logs/LIBRACE');
 app.whenReady().then(() => {
   Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { label: 'View', submenu: [{ role: 'togglefullscreen' }] }]));
-  const w = new BrowserWindow({ fullscreen: true, backgroundColor: '#0b0d12', title: 'COASTBREAKER', webPreferences: { backgroundThrottling: false } });
-  if (debug) { // the recorder's lines and pictures: ~/Library/Logs/COASTBREAKER/<start time>/
+  const w = new BrowserWindow({ fullscreen: true, backgroundColor: '#0b0d12', title: 'LIBRACE', webPreferences: { backgroundThrottling: false } });
+  if (debug) { // the recorder's lines and pictures: ~/Library/Logs/LIBRACE/<start time>/
     const dir = join(logs, new Date().toISOString().slice(0, 19).replace(/:/g, '-')), file = join(dir, 'log.jsonl'); mkdirSync(dir, { recursive: true });
     const flag = join(logs, 'record'); rmSync(flag, { force: true }); let was = false; // filming follows this file: there = on, gone = paused
     setInterval(() => { const want = existsSync(flag); if (want !== was) { was = want; w.webContents.executeJavaScript(`window.__record?.(${want})`).catch(() => {}); } }, 500);

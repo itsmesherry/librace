@@ -1,16 +1,16 @@
 {
-  "name": "coastbreaker",
-  "productName": "COASTBREAKER",
+  "name": "librace",
+  "productName": "LIBRACE",
   "version": "1.0.0",
-  "description": "Original open-road arcade racer",
+  "description": "An open-road arcade racing game for Mac",
   "main": "main.js",
   "type": "module",
   "scripts": {
     "start": "electron .",
     "models": "printf '%s\\n' halcyon solenne ibex corvid aurelian sedan hatch van truck bus cockpit | xargs -P2 -n1 /Applications/Blender.app/Contents/MacOS/Blender -b -P blender/cars.py -- models && /Applications/Blender.app/Contents/MacOS/Blender -b -P blender/nature.py -- models && /Applications/Blender.app/Contents/MacOS/Blender -b -P blender/facades.py -- models",
     "test": "node test.js && node test/ghost.test.js && node test/replay.test.js && node test/rewind.test.js && node test/rivals.test.js",
-    "build": "electron-packager . COASTBREAKER --platform=darwin --overwrite --out=dist --icon=icon.icns --app-category-type=public.app-category.racing-games --extend-info=info.plist --ignore='^/(dist|blender|docs|test|\\.github)' && codesign --force --deep -s - dist/COASTBREAKER-darwin-*/COASTBREAKER.app",
-    "install-app": "npm run -s build && rm -rf /Applications/COASTBREAKER.app && ditto dist/COASTBREAKER-darwin-*/COASTBREAKER.app /Applications/COASTBREAKER.app"
+    "build": "electron-packager . LIBRACE --platform=darwin --overwrite --out=dist --icon=icon.icns --app-category-type=public.app-category.racing-games --extend-info=info.plist --ignore='^/(?!(src|models|node_modules|index.html|main.js|package.json)(/|$))' && codesign --force --deep -s - dist/LIBRACE-darwin-*/LIBRACE.app",
+    "install-app": "npm run -s build && rm -rf /Applications/LIBRACE.app && ditto dist/LIBRACE-darwin-*/LIBRACE.app /Applications/LIBRACE.app"
   },
   "dependencies": {
     "three": "^0.188.0"
