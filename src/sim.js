@@ -281,7 +281,7 @@ export const STAGES = [
   { id: 'city', name: 'NEON BASIN', tag: 'Rain-slick expressway after midnight', seed: 230, length: 8800, R: [230, 640], straight: [80, 380], base: 20, climb: 0, hills: [8, 4] },
   { id: 'mesa', name: 'REDSTONE MESA', tag: 'Desert straights between red rock walls', seed: 118, length: 9400, R: [240, 700], straight: [140, 520], base: 60, climb: 40, hills: [11, 5] },
   { id: 'coast', name: 'LANTERN POINT', tag: 'The tight old cliff road past the lighthouse', seed: 612, length: 7000, R: [120, 330], straight: [30, 200], base: 38, climb: 34, hills: [12, 5] },
-  { id: 'pass', name: 'GLASSWATER DESCENT', tag: 'Fast valley sweepers under the glacier', seed: 905, length: 8400, R: [190, 520], straight: [60, 320], base: 60, climb: 120, hills: [13, 5] },
+  { id: 'pass', name: 'GLASSWATER DESCENT', tag: 'Fast valley sweepers under the glacier', seed: 905, length: 8400, R: [190, 520], straight: [60, 320], base: 60, climb: 120, hills: [13, 5], snowline: 260 },
   { id: 'city', name: 'HARBOR LOOP', tag: 'Tight ramps and dockside lights', seed: 377, length: 7200, R: [150, 420], straight: [50, 260], base: 20, climb: 0, hills: [9, 5] },
   { id: 'mesa', name: 'SUNFALL CANYON', tag: 'Blind crests through a narrow gorge', seed: 541, length: 7400, R: [140, 380], straight: [40, 240], base: 60, climb: 70, hills: [15, 6] },
   // The next four are drawn by hand. id = the family (sound, dirt, weather rules), look = the place. plan, rise: see buildPath.
