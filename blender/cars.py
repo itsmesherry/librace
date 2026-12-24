@@ -856,7 +856,7 @@ def sleeve():  # forearm in a jacket, from the wrist (origin) back toward the el
     inn = [bm.verts.new((v.co.x * .84, -.05, v.co.z * .84)) for v in rs[0]]
     for j in range(40): bm.faces.new((inn[j], inn[(j + 1) % 40], rs[0][(j + 1) % 40], rs[0][j]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces); return obj('armL', bm, 'sleeve')
-MATS['leather'] = ((.045, .040, .038), 0, .62, 0); MATS['thread'] = ((.55, .20, .055), 0, .7, 0); MATS['glove'] = ((.030, .029, .029), 0, .55, 0); MATS['gloveG'] = ((.075, .072, .070), 0, .5, 0); MATS['gloveT'] = ((.62, .16, .04), 0, .6, 0); MATS['sleeve'] = ((.030, .034, .046), 0, .88, 0)
+MATS['leather'] = ((.045, .040, .038), 0, .62, 0); MATS['thread'] = ((.55, .20, .055), 0, .7, 0); MATS['glove'] = ((.048, .046, .045), 0, .55, 0); MATS['gloveG'] = ((.105, .100, .096), 0, .5, 0); MATS['gloveT'] = ((.62, .16, .04), 0, .6, 0); MATS['sleeve'] = ((.042, .047, .062), 0, .88, 0)
 if 'cockpit' in WANT or not WANT:
     reset(); c = (*cockpit(), hand(), sleeve()); [ao(x, 32, .22 if x.name[0] in 'bw' else .05) for x in c]
     at = c[2].data.color_attributes['Color'].data
