@@ -2,7 +2,7 @@
 import { clamp, lerp, smooth, rng } from './sim.js';
 export const audio = { music: true, volMaster: 1, volMusic: 1, volSfx: 1, suspend(on) { held = !!on; if (ac?.close) held ? ac.suspend() : ac.resume(); } };
 const LEVEL = { master: .9, music: .5, sfx: 1 }; // the mix, tuned by measurement: change these if music or cars sit wrong by ear
-let ac, held = false, sr, out, sfxB, musB, wet, hall, engine, amb, slots, buf = {}, scene = { track: 'coast', heat: .5 }, decks = [];
+let ac, held = false, sr, out, sfxB, musB, wet, hall, engine, amb, slots, boom, skin, wall, wipeWas = 0, buf = {}, scene = { track: 'coast', heat: .5 }, decks = [];
 const on = () => ac && !held, R = rng(7);
 const G = (v, to) => { const g = ac.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
 const F = (type, f, q, to) => { const b = ac.createBiquadFilter(); b.type = type; for (const k of ['frequency', 'Q', 'gain', 'detune']) b[k].automationRate = 'k-rate'; b.frequency.value = f; b.Q.value = q; if (to) b.connect(to); return b; };
@@ -57,7 +57,7 @@ function engineLoop(E, rpm, load) {
 const engineOf = v => engines[v] ||= { E: ENG[v] || ENG[4], on: [], off: [] };
 const band = (v, i, load) => { const e = engineOf(v), l = load ? e.on : e.off; return l[i] ||= engineLoop(e.E, BANDS[i], load); };
 function startEngine(v) {
-  const o = G(0, sfxB), lp = F('lowpass', 4000, .5, o), cut = G(1, lp), src = [];
+  const o = G(0, wall), lp = F('lowpass', 4000, .5, o), cut = G(1, lp), src = [];
   for (const load of [1, 0]) BANDS.forEach((_, i) => { const l = band(v, i, load), g = G(0, cut); src.push({ s: loop(l.b, g, engineRpm(v, .13) / l.rpm), g: g.gain, ref: l.rpm, i, load }); });
   return { v, o, lp, cut, src, rpm: engineRpm(v, .13) };
 }
@@ -72,6 +72,7 @@ function bake() {
   buf.hiss = toBuf(level(bq(N, 'bp', 3200, .4), .25)); buf.gravel = toBuf(level(mixA([tick(2, 420, .0016, 1500), 1.4], [bq(noise(2), 'lp', 260, .8), .9]), .28));
   { const n = noise(2), am = bq(noise(2), 'lp', 45, .7); peak(am, 1); const x = mixA(...[1130, 1870, 2740, 4210, 6100].map((f, i) => [bq(n, 'bp', f, 14), 1.6 / (1 + i * .3)]), [bq(n, 'hp', 2500, .7), .12]); for (let i = 0; i < x.length; i++) x[i] *= .7 + .6 * am[i]; buf.scrape = toBuf(level(x, .26)); }
   buf.rain = toBuf(...[0, 1].map(() => level(mixA([bq(noise(3), 'hp', 1800, .6), .32], [bq(noise(3), 'bp', 700, .5), .25], [tick(3, 260, .0022, 2600), .9]), .22)));
+  buf.drum = toBuf(...[0, 1].map(() => level(mixA([tick(3, 420, .005, 520), 1], [tick(3, 130, .011, 240), .9], [bq(noise(3), 'bp', 480, .6), .3]), .22))); buf.wipe = toBuf(level(mixA([bq(noise(2), 'bp', 850, 1.1), 1], [bq(noise(2), 'bp', 2600, 1.4), .35]), .2)); // from the driver's seat: rain on the roof, and the wiper's rubber
   { const n = bq(noise(2), 'bp', 2400, 1.2); buf.hum = toBuf(level(secs(2, (t, i) => [[100, 1], [200, .55], [300, .5], [400, .16], [500, .2], [700, .1], [1100, .05]].reduce((a, [f, g]) => a + g * Math.sin(6.2832 * f * t + f), 0) * (1 + .12 * Math.sin(6.2832 * 1.5 * t)) + n[i] * .5), .2)); }
   buf.jet = toBuf(level(mixA([bq(N, 'bp', 420, .8), 1.5], [bq(N, 'hp', 3000, .7), .45]), .3));
   buf.whistle = toBuf(secs(1, t => .6 * Math.sin(6.2832 * 3000 * t) + .16 * Math.sin(6.2832 * 6001 * t)));
@@ -103,9 +104,10 @@ export function initAudio(ctx) { // ctx: an OfflineAudioContext, for tests
   out = G(0, lim); sfxB = G(0, out); musB = G(0, out);
   const conv = b => { const c = ac.createConvolver(); c.normalize = true; c.buffer = b; return c; };
   const tc = conv(buf.tunnel); wet = gated(tc); tc.connect(G(1.5, out)); sfxB.connect(wet); const hc = conv(buf.hall); hall = G(1, hc); hc.connect(G(.9, musB));
-  const bed = (b, f = 20000) => { const g = gated(sfxB), l = F('lowpass', f, .5, g), s = loop(b, l); return { g, f: l.frequency, r: s.playbackRate }; };
-  amb = { wind: bed(buf.wind, 900), squeal: bed(buf.squeal), hiss: bed(buf.hiss), gravel: bed(buf.gravel), scrape: bed(buf.scrape), rain: bed(buf.rain), jet: bed(buf.jet), whistle: bed(buf.whistle), hum: bed(buf.hum, 2600), road: bed(buf.white, 240) };
-  slots = [0, 1, 2, 3].map(() => { const out = gated(sfxB), p = P(out), l = F('lowpass', 3000, .5, p), eg = G(0, l), ng = G(0, l); loop(buf.wind, ng, 1.5); return { out, p: p.pan, l: l.frequency, eg, e: eg.gain, n: ng.gain, v: 0, gap: 1e9, idle: 1 }; });
+  boom = F('peaking', 92, .8, sfxB); skin = F('highshelf', 1300, .7, boom); wall = F('highshelf', 2600, .7, boom); // a cabin: its skin keeps out the hiss of the world, its bulkhead the edge of the engine, and it booms
+  const bed = (b, f = 20000, to = skin) => { const g = gated(to), l = F('lowpass', f, .5, g), s = loop(b, l); return { g, f: l.frequency, r: s.playbackRate }; };
+  amb = { wind: bed(buf.wind, 900), squeal: bed(buf.squeal), hiss: bed(buf.hiss), gravel: bed(buf.gravel), scrape: bed(buf.scrape), rain: bed(buf.rain), jet: bed(buf.jet), whistle: bed(buf.whistle), hum: bed(buf.hum, 2600), drum: bed(buf.drum, 5000, sfxB), wipe: bed(buf.wipe, 1500, sfxB), road: bed(buf.white, 240) };
+  slots = [0, 1, 2, 3].map(() => { const out = gated(skin), p = P(out), l = F('lowpass', 3000, .5, p), eg = G(0, l), ng = G(0, l); loop(buf.wind, ng, 1.5); return { out, p: p.pan, l: l.frequency, eg, e: eg.gain, n: ng.gain, v: 0, gap: 1e9, idle: 1 }; });
   mixer();
 }
 function mixer() { set(out.gain, audio.volMaster * LEVEL.master, .02); set(sfxB.gain, audio.volSfx * LEVEL.sfx, .02); set(musB.gain, audio.music ? audio.volMusic * LEVEL.music : 0, .06); }
@@ -113,7 +115,7 @@ function mixer() { set(out.gain, audio.volMaster * LEVEL.master, .02); set(sfxB.
 let spool = 0, lift = 0, thrWas = 0, shiftWas = 0;
 export function driveAudio(c, live, env = {}) {
   if (!on()) return; mixer();
-  const now = ac.currentTime, voice = ENG[c.spec.voice] ? c.spec.voice : 4, { tunnel = 0, rain = 0, wet: damp = rain, burn = 0, others = [], echo = 0, hall: lamps = -1, hear = 1, pitch = 1 } = env, v = Math.abs(c.v), L = live ? hear : 0; // hear, pitch: how loud and how high the own car sounds from beside the road
+  const now = ac.currentTime, voice = ENG[c.spec.voice] ? c.spec.voice : 4, { tunnel = 0, rain = 0, wet: damp = rain, burn = 0, others = [], echo = 0, hall: lamps = -1, hear = 1, pitch = 1, cab = 0, wipe = 0 } = env, v = Math.abs(c.v), L = live ? hear : 0; // hear, pitch: how loud and how high the own car sounds from beside the road
   if (live && engine?.v !== voice) { if (engine) stopEngine(engine); engine = startEngine(voice); }
   const e = engine, E = ENG[voice], thr = clamp(c.thr || 0, 0, 1);
   if (e) {
@@ -134,6 +136,8 @@ export function driveAudio(c, live, env = {}) {
   { const flap = c.flat && !c.air ? clamp(v / 20, 0, 1) * (.2 + .5 * (now * v * .46 % 1 < .4)) : 0; gate(amb.gravel.g, L * Math.max(flap, c.off && !c.air ? clamp(v / 25, 0, 1) * .5 : 0), flap ? .012 : .04); } set(amb.gravel.r, c.flat ? .45 : .7 + v * .012);
   gate(amb.scrape.g, L * (c.scrape && v > 2 ? .2 + clamp(v / 60, 0, 1) * .25 : 0), .03); set(amb.scrape.r, .8 + v * .006); // loose verge or a flat tyre slapping round; metal along the rail
   gate(amb.wind.g, L * clamp(v / 85, 0, 1.15) ** 2 * .32 * (1 - tunnel * .4)); set(amb.wind.f, 350 + v * 26); gate(amb.road.g, L * (c.air ? 0 : clamp(v / 60, 0, 1) * .3)); set(amb.road.f, 140 + v * 3);
+  { set(skin.gain, -15 * cab, .1); set(wall.gain, -6 * cab, .1); set(boom.gain, 4 * cab, .1); const wet = cab * rain, w = wet ? Math.sin(wipe * 3.1) : 0; // the wiper as cars.js moves it: fastest in mid-screen, a knock where it turns
+    gate(amb.drum.g, wet * (1 - tunnel) * (.24 + .14 * clamp(v / 60, 0, 1)), .15); gate(amb.wipe.g, wet * Math.abs(w) ** 1.5 * .055, .03); set(amb.wipe.f, 700 + 1300 * Math.abs(w)); if (w * wipeWas < 0) hitB(buf.thud, .06, { rate: 1.9 }); wipeWas = w; }
   gate(amb.rain.g, rain * (1 - tunnel) * .3, .15); gate(amb.jet.g, L * burn * .4, .06); gate(amb.hum.g, Math.max(lamps, 0) * .03, .2); gate(wet, lamps < 0 ? L * (tunnel * .55 + (1 - tunnel) * echo * .13) : .5, .12); // buildings throw a little of it back; the garage's lamps hum and its concrete answers every sound
   // passing cars: nearest four, each kept on the same voice from frame to frame
   const near = live ? others.filter(o => Math.abs(o.gap) < 130).sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap)).slice(0, slots.length) : []; for (const s of slots) s.o = null;
