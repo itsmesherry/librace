@@ -42,8 +42,8 @@ const NIGHT = { night: true, photo: ['kloppenheim_02', .02, [.8, .95, 1.3]], ray
 let cloudData;
 export const MOODS = {
   coast: [{ name: 'Golden hour' },
-    { name: 'Clear noon', photo: ['kloofendal_48d_partly_cloudy', .4, [.9, 1, .97]], elev: .85, sun: 0xfff4e2, sunI: 4.5, hemi: [0xc4dcf4, 0x8a7c58, 1.9], fog: 0xb6d0e2, fogD: .00034, top: 0x1c59ae, mid: 0x7fb2de, glow: 0xfff0d4, cloud: .4, haze: .5, rays: .35, env: 1.05 },
-    { name: 'Storm front', photo: ['overcast_soil', .16, [.92, 1, 1.08]], elev: .5, sun: 0xcad6e0, sunI: 1, hemi: [0xa9b6c2, 0x5a564a, 2.2], fog: 0x77848e, fogD: .0013, top: 0x323d47, mid: 0x5b6974, glow: 0x7c8a94, cloud: 1.3, haze: .75, rays: 0, wet: 1, rain: 1, grip: .9, env: .85, exposure: 1.42 },
+    { name: 'Clear noon', green: [.9, .85, 1.3], photo: ['kloofendal_48d_partly_cloudy', .4, [.9, 1, .97]], elev: .85, sun: 0xfff4e2, sunI: 4.5, hemi: [0xc4dcf4, 0x8a7c58, 1.9], fog: 0xb6d0e2, fogD: .00034, top: 0x1c59ae, mid: 0x7fb2de, glow: 0xfff0d4, cloud: .4, haze: .5, rays: .35, env: 1.05 },
+    { name: 'Storm front', green: [.95, .86, 1.3], photo: ['overcast_soil', .16, [.92, 1, 1.08]], elev: .5, sun: 0xcad6e0, sunI: 1, hemi: [0xa9b6c2, 0x5a564a, 2.2], fog: 0x77848e, fogD: .0013, top: 0x323d47, mid: 0x5b6974, glow: 0x7c8a94, cloud: 1.3, haze: .75, rays: 0, wet: 1, rain: 1, grip: .9, env: .85, exposure: 1.42 },
     { name: 'Moonlight', ...NIGHT, hemi: [0x5468a0, 0x2e3038, 1.25], fog: 0x141c30, fogD: .0006, cloud: .4 }],
   pass: [{ name: 'Clear morning' },
     { name: 'Snowfall', wood: 0, photo: ['snow_field', .46, [.96, 1, 1.06]], elev: .6, sun: 0xdfe8f4, sunI: 1.3, hemi: [0xc2cedc, 0x9aa2ac, 2.3], fog: 0xb0bcc8, fogD: .0021, top: 0x7e8c9a, mid: 0xa2aebb, glow: 0xb4c0cc, cloud: 1.2, tint: [.98, 1, 1.03], haze: .85, rays: 0, wet: .5, snow: 1, grip: .88, env: .9 },
