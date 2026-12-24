@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CARS, clamp } from './sim.js';
-import { patch } from './shade.js';
+import { patch, glare } from './shade.js';
 
 const RAD = .345;
 const std = (color, roughness = .5, metalness = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
@@ -34,10 +34,10 @@ function sweep(g) {
 const liveRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), liveCam = new THREE.CubeCamera(1.2, 2600, liveRT), LIVE = { t: { value: liveRT.texture }, on: { value: 0 }, fast: { value: 0 } }, ORDER = [0, 1, 2, 0, 1, 4, 0, 1, 5], blank = new THREE.CubeTexture(Array.from({ length: 6 }, () => { const c = document.createElement('canvas'); c.width = c.height = 1; return c; })); blank.needsUpdate = true; let face = 0;
 export function reflect(R, scene, car) {
   const was = [R.getRenderTarget(), R.shadowMap.autoUpdate, car.g.visible], tm = R.toneMapping; R.toneMapping = THREE.NoToneMapping; if (!LIVE.on.value) { liveCam.coordinateSystem = R.coordinateSystem; liveCam.updateCoordinateSystem(); }
-  liveCam.position.copy(car.g.position); liveCam.position.y += .9; liveCam.updateMatrixWorld(true); car.g.visible = false; R.shadowMap.autoUpdate = false;
+  liveCam.position.copy(car.g.position); liveCam.position.y += .9; liveCam.updateMatrixWorld(true); car.g.visible = glare.visible = false; /* the glow round a lamp belongs to the eye that looks at it: in a bumper it would be a floodlight */ R.shadowMap.autoUpdate = false;
   const faces = LIVE.on.value ? [ORDER[face++ % 9]] : [0, 1, 2, 3, 4, 5]; LIVE.on.value = 0; LIVE.t.value = blank; // the rivals in the picture must not mirror the picture itself
   for (const f of faces) { liveRT.texture.generateMipmaps = true; R.setRenderTarget(liveRT, f); R.clear(); R.render(scene, liveCam.children[f]); }
-  LIVE.on.value = 1; LIVE.t.value = liveRT.texture; LIVE.fast.value = +(car.wheels[0]?.blur.visible ?? 0); [R.shadowMap.autoUpdate, car.g.visible] = was.slice(1); R.setRenderTarget(was[0]); R.toneMapping = tm;
+  LIVE.on.value = 1; LIVE.t.value = liveRT.texture; LIVE.fast.value = +(car.wheels[0]?.blur.visible ?? 0); [R.shadowMap.autoUpdate, car.g.visible] = was.slice(1); glare.visible = true; R.setRenderTarget(was[0]); R.toneMapping = tm;
 }
 export const resetReflect = () => { LIVE.on.value = 0; };
 // In the garage the world is a box with rows of lamps, so a reflection is worked out for the very spot it falls on: where the ray meets a wall, and whether it meets a lamp.
