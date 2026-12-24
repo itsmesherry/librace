@@ -475,7 +475,7 @@ const hoodoo = R => { // a pillar the weather left standing: a skirt of rubble, 
     const lean = .5 * (noise(v * 2 + 60, 4) - .5) * v; p.setXYZ(i, Math.cos(a) * rad + lean, y, Math.sin(a) * rad); q.copy(A).lerp(B, soft).lerp(C, .55 * (beds[(bed | 0) * 7 % 16] > .66)); c.push(q.r, q.g, q.b); }
   g.computeVertexNormals(); const o = g.toNonIndexed(), u = o.attributes.position; const w = new THREE.BufferAttribute(new Float32Array(u.count * 3), 3); for (let i = 0; i < u.count; i++) w.setXYZ(i, c[g.index.getX(i) * 3], c[g.index.getX(i) * 3 + 1], c[g.index.getX(i) * 3 + 2]); o.setAttribute('color', w); return skin(o); };
 const arch = R => { // natural bridge over the road
-  const g = new THREE.TorusGeometry(1, .26, 16, 44, 3.5).rotateZ(-.18), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), l = Math.hypot(x, y), c = 1 + (l - 1) * 1.05, q = 1 + .2 * (noise(x * 5 + 40, y * 5 + z * 9 + 40) - .5) * (l > 1 ? 1.6 : .5); p.setXYZ(i, x / l * c * q * 15.8, y / l * c * q * 14.6 - 1, z * 17 * (.7 + .6 * noise(x * 3 + 20, y * 3 + 20))); } g.computeVertexNormals(); return skin(tint(g, 0x94482a, 0xb86c42)); };
+  const g = new THREE.TorusGeometry(1, .26, 20, 64, 3.5).rotateZ(-.18), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), l = Math.hypot(x, y), c = 1 + (l - 1) * 1.05, q = 1 + (.30 * (noise(x * 1.6 + 40, y * 1.6 + z * 2 + 40) - .5) + .09 * (noise(x * 4.5 + 9, y * 4.5 + z * 4 + 9) - .5)) * (l > 1 ? 1.2 : .5); p.setXYZ(i, x / l * c * q * 15.8, y / l * c * q * 14.6 - 1, z * 17 * (.7 + .6 * noise(x * 3 + 20, y * 3 + 20))); } g.computeVertexNormals(); return skin(tint(g, 0x94482a, 0xb86c42)); };
 const HOUSES = { coast: ['coast0', 'coast1', 'coast2'], pass: ['pass0', 'pass1'], mesa: ['mesa0', 'mesa1'] }; // blender/roadside.py
 function propGeos(st, R, T) {
   if (st.id !== 'city') {
@@ -575,6 +575,7 @@ export function buildWorld(st, p, oneWay, mood = 0, parked) {
         } else if (mesa) {
           const g = gorge(i * STEP, side), w0 = lerp(46, 13, g) + (N - .5) * lerp(70, 7, g), H = lerp(3 + 30 * smooth(.54, .58, N2) + 44 * smooth(.63, .67, N2), 34 + N2 * 46, g) /* open desert lies low, so that the far mesas stand up behind it */, u = clamp((d - w0) / lerp(60, 24, g), 0, 1) * 3, f = Math.min(2, u | 0), q = (f + smooth(.42, .9, u - f)) / 3; // three ledges, each with a skirt of rubble
           y += H * q + (N - .5) * Math.min(d - 10, 60) * .11 * (1 - q) + smooth(180, 620, d) * lerp(24, 90, g) * N2 - smooth(14, 80, d) * 9 * (1 - g) * N2;
+          const up = y - p.y[i], cut = up < 24 ? up : up < 42 ? 24 + (up - 24) * .1 : up < 58 ? 25.8 + (up - 42) * 1.7 : 53 + (up - 58) * .12; y = p.y[i] + lerp(cut, up, g * .75); // two hard beds cap every hill at the same height: benches and flat tops, no peaks
         } else {
           const w = side > 0 ? cliff(i * STEP) : 1 - cliff(i * STEP), up = smooth(12, 36, d) * (8 + N * 42) + (carved ? smooth(80, 620, d) * (20 + 110 * N2) : smooth(30, 480, d) * 330 * N2), dn = -smooth(12, 60 + N * 60, d) * (30 + N * 60) + (carved ? smooth(200, 620, d) * (60 + 140 * N2) : smooth(180, 620, d) * 330 * N2); if (carved) y += E * lerp(1.2, 1.05, w);
           y += lerp(dn, up, w); if (tun[i]) y = Math.max(y, p.y[i] + 10 + Math.min(d - 10, 40) * .5);
