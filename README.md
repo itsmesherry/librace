@@ -39,8 +39,8 @@
 You need a Mac and [Node.js](https://nodejs.org) 22 or newer.
 
 ```bash
-git clone https://github.com/itsmesherry/coastbreaker.git
-cd coastbreaker
+git clone https://github.com/itsmesherry/librace.git
+cd librace
 npm install
 npm start
 ```

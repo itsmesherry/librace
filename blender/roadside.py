@@ -245,4 +245,3 @@ rgb[~cov] = rgb[cov].mean(0); a = np.dstack([rgb, np.where(e[..., 3] > 0, (e[...
 bpy.data.objects.remove(ALL)
 for o in DONE: o.select_set(True); o.location = (0, 0, 0); o.data.materials.clear(); o.data.materials.append(bpy.data.materials.get('steel'))
 bpy.ops.export_scene.gltf(filepath=f'{OUT}/roadside.glb', use_selection=True, export_yup=True, export_materials='NONE', export_normals=True, export_texcoords=True); print('GLB', os.path.getsize(f'{OUT}/roadside.glb'))
-im = bpy.data.images.new('look', N, N); im.pixels.foreach_set(np.dstack([a[..., :3], np.ones((N, N))]).astype('f').ravel()); im.filepath_raw = '/private/tmp/claude-502/s/818078668980/scratchpad/inf/atlas.png' if os.path.isdir('/private/tmp/claude-502/s/818078668980/scratchpad/inf') else f'{OUT}/../atlas.png'; im.file_format = 'PNG'; im.save()
