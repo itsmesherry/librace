@@ -130,7 +130,7 @@ export const stormy = T => T.rain && !T.snow && !T.mist, STORM = { storm: { valu
 export function sky(T, sun) {
   const c = h => new THREE.Color(h);
   if (T.photo) { const [f, gain, tint = [1, 1, 1]] = T.photo; return new THREE.Mesh(new THREE.SphereGeometry(3500, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { ...STORM, map: { value: skyT[f] }, k: { value: new THREE.Vector3(...tint).multiplyScalar(gain) }, hor: { value: c(T.fog) }, a0: { value: Math.atan2(sun.z, sun.x) }, hz: { value: T.haze ?? .5 }, sun: { value: sun }, t: { value: 0 } },
+    uniforms: { ...STORM, map: { value: skyT[f] }, k: { value: new THREE.Vector3(...tint).multiplyScalar(gain) }, hor: { value: c(T.fog) }, a0: { value: Math.atan2(sun.z, sun.x) }, hz: { value: T.haze ?? .5 }, sun: { value: T.high ? new THREE.Vector3(sun.x, .5 * Math.hypot(sun.x, sun.z), sun.z).normalize() : sun }, t: { value: 0 } }, // under floodlights the moon is still where the photo has it
     vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); gl_Position.z = gl_Position.w * .99999; }',
     fragmentShader: `varying vec3 d; uniform sampler2D map; uniform vec3 k,hor,sun; uniform float a0,hz; ${HDR} ${stormy(T) ? STRIKE : ''}
       void main(){ vec3 v=normalize(d); float e=asin(clamp(v.y,-1.,1.))/1.5708; vec3 q=textureLod(map,vec2((atan(v.z,v.x)-a0)/6.28319+.5,max(e,.004)),0.).rgb; vec3 c=hdr(q+(fract(sin(dot(gl_FragCoord.xy,vec2(12.99,78.23)))*43758.5)-.5)/255.)*k;${T.night && !T.rain && f === 'kloppenheim_02' ? MOON : ''}
