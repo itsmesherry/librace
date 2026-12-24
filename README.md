@@ -80,7 +80,7 @@ There is no bundler and no build step: the game is plain JavaScript modules that
 
 ## Contributing
 
-Bug reports, playtesting notes and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+Bug reports, playtesting notes and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), or bring a question or an idea to [Discussions](https://github.com/itsmesherry/librace/discussions).
 
 ## Licence
 

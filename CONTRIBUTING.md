@@ -1,6 +1,6 @@
 # Contributing to LIBRACE
 
-Thanks for your interest. Bug reports, playtesting notes and pull requests are all welcome.
+Thanks for your interest. Bug reports, playtesting notes and pull requests are all welcome. Questions and ideas go in [Discussions](https://github.com/itsmesherry/librace/discussions).
 
 ## Report a bug
 
