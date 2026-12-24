@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries as merge } from 'three/addons/utils/BufferGeometryUtils.js';
 import { STEP, ROAD, rng, noise, fbm, smooth, clamp, lerp } from './sim.js';
 import * as W from './world.js';
+import { sward } from './grass.js';
 
 const HEX = {}, C = h => HEX[h] ||= new THREE.Color(h).toArray(), mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 const CONC = 0xa3a19b, DARK = 0x24272c, STEEL = 0x8d9297, WHITE = 0xcfcfca, NAVY = 0x1b2f4c, GLASS = 0x10181f;
@@ -229,6 +230,9 @@ export function buildRing(st, p, mood = 0) {
   const edge = (i, d) => { const a = Math.abs(d), k = side[((d > 0 ? N : 0) + wr(i)) * 4]; return a > 26 ? -1.9 : a <= ROAD ? 0 : a < 8.7 ? k * .025 - .01 : a < 9.95 ? k * .035 - .075 : -.12; }; // the same slight drop the cars' wheels follow, kerbs a little proud of it
   const OUTS = [ROAD, 8.65, 9.9, 10.05, 13, 16.5, wall, 23.5, 27]; ribbon(OUTS, sideM, edge, (d, i) => [d, i * STEP / 20]); ribbon(OUTS.map(d => -d).reverse(), sideM, edge, (d, i) => [d, i * STEP / 20]);
 
+  const GC = [10.05, 13, 16.5, wall, 23.5, 27], turf = sward({ p, n: N, step: STEP, cols: GC, till: wall - .75, lap: true, look: W.SWARD.ring, uni: { uCl: W.CLOUD.tex, uCk: W.CLOUD.k, uT: W.WIND, lmT: { value: lmT } }, light: `vec2 vW=gW.xy; ${LIT}`,
+    from: (i, s) => { const k = ((s > 0 ? N : 0) + i) * 4; return Math.max(GC[0], side[k + 1] + .15, side[k + 2] + .1); }, at: (i, s, j) => [...P(i, s * GC[j], -.12), 1, .1, .092, .042, 0] }); turf.trash.forEach(own); root.add(turf.root);
+
   // ---- land ----
   { const m = W.relief(own(new THREE.MeshLambertMaterial({ vertexColors: true })), 'ringland' + mood + N, { turfT, turfC, lmT }, false, `vec3 tA=texture2D(turfT,vW/3.4).rgb; float a1=texture2D(turfT,mat2(.8,.6,-.6,.8)*vW/23.).r, a2=texture2D(turfT,vW/140.).r; diffuseColor.rgb*=(.35+1.4*tA.r)*(.55+.9*a1)*(.6+.8*a2)*mix(vec3(1.),texture2D(turfC,vW/3.4).rgb*2.,.75)*${wet ? '.75' : '1.'}; float dA=texture2D(uCl,vW*.019).r, dB=texture2D(uCl,vW*.11+.3).r, dry=smoothstep(.42,.70,dA*.6+dB*.4), trod=smoothstep(.60,.72,dB*.55+a1*.45); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.75,1.30,.95),dry*.75); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.105,.082,.052)*(.4+1.2*tA.r),trod*.7);`, 'normal=bump(normal,(tA.gb-.5)*1.6,vW/3.4,-vViewPosition);', `vec2 lu=(vW-vec2(${lx.toFixed(1)},${lz.toFixed(1)}))*vec2(${n5(1 / lw / LG)},${n5(1 / lh / LG)}); if(lu.x>0.&&lu.y>0.&&lu.x<1.&&lu.y<1.){ ${LIT} }${night ? ' else reflectedLight.directDiffuse*=.04;' : ''}`);
     const pos = new Float32Array(gw * gh * 3), nor = new Float32Array(gw * gh * 3), col = new Float32Array(gw * gh * 3), A = new THREE.Color(0x676738), B = new THREE.Color(0x4c522e), D = new THREE.Color(0x94855a), E = new THREE.Color(0x35391f), Q = new THREE.Color(), h = (i, j) => HT[clamp(j, 0, gh - 1) * gw + clamp(i, 0, gw - 1)];
@@ -290,7 +294,7 @@ export function buildRing(st, p, mood = 0) {
   const rain = T.rain ? W.rainfall(T, R, own) : null; if (rain) root.add(rain);
 
   return {
-    root, T, sun, dome, mesa: false, lamps: W.nearest(night ? MASTS.map(([x, y, z]) => ({ x, y, z, h2: 1500, q: 1.5, r: 2.5, c: new THREE.Color(T.sun).multiplyScalar(T.sunI * sun.y * 1.435).toArray() })) : [], 26000), floodlit: night, tv, order, close() {}, tunnelAt: () => 0,
+    root, T, sun, dome, mesa: false, lamps: W.nearest(night ? MASTS.map(([x, y, z]) => ({ x, y, z, h2: 1500, q: 1.5, r: 2.5, c: new THREE.Color(T.sun).multiplyScalar(T.sunI * sun.y * 1.435).toArray() })) : [], 26000), floodlit: night, tv, order, close(on) { turf.root.visible = !on; }, tunnelAt: () => 0,
     ground: (r, s, off) => { const [x, , z] = P(r, s * off); return new THREE.Vector3(x, ground(x, z), z); },
     lights(n) { lamps.forEach((o, i) => { o.material.emissiveIntensity = (i >> 1) < n ? 9 : 0; }); }, // how many of the five pairs of start lights are lit
     update(t, cam, s, dt) { W.WIND.value = t; if (rain) rain.userData.follow(t, cam, dt); dome.position.copy(cam); dome.material.uniforms.t.value = t; wheel.userData.turn(t); for (const [o, u] of near) o.visible = (u.x - cam.x) ** 2 + (u.z - cam.z) ** 2 < 200000; const k = W.CLOUD.k.value; k.x = t * .0022; k.y = t * .0011; },
