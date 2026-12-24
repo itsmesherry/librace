@@ -169,8 +169,8 @@ cyl(2.6, 2.6, 13, 15, 2, -.4, W, 18); cyl(2.7, .3, 1.6, 15, 2, 12.6, GD, 18); ba
 for x, h in ((18, 4), (25, 7.6), (32, 11.2)): [bar((x + e * 1.2, -2 + y * 1.4, -.5), (x, -2, h), .16, GD) for e in (-1, 1) for y in (-1, 1)]
 done('works', .7)
 # --- the expressway ---
-# pier and pylon stand on z = 0 here, 36 and 30 m under the deck: the dirt in the plaster climbs from 0
-box(15, 2.4, 1.5, 0, 0, 33, CON); obj([(-7.5, -1.2, 33), (7.5, -1.2, 33), (7.5, 1.2, 33), (-7.5, 1.2, 33), (-2.4, -1.2, 30), (2.4, -1.2, 30), (2.4, 1.2, 30), (-2.4, 1.2, 30)], [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], CON); box(4.8, 2.4, 30.5, 0, 0, 0, CON); done('pier', .5)
+# pier and pylon stand on z = 0 here, 36 and 30 m under the deck: the dirt in the plaster climbs from 0. Shapes must be closed, or Blender guesses which side is out
+box(15, 2.4, 1.5, 0, 0, 33, CON); obj([(-7.5, -1.2, 33), (7.5, -1.2, 33), (7.5, 1.2, 33), (-7.5, 1.2, 33), (-2.4, -1.2, 30), (2.4, -1.2, 30), (2.4, 1.2, 30), (-2.4, 1.2, 30)], [(4, 5, 1, 0), (5, 6, 2, 1), (6, 7, 3, 2), (7, 4, 0, 3), (0, 1, 2, 3), (7, 6, 5, 4)], CON); box(4.8, 2.4, 30.5, 0, 0, 0, CON); done('pier', .5)
 LW = mat('steel', 0xc4c8ca, wear=.3); NR = 18   # steel hoop over both carriageways
 P = [(-math.cos(a) * 11.2, -.4 if k in (0, NR) else 2 + 6.6 * math.sin(a)) for k, a in enumerate([math.pi * k / NR for k in range(NR + 1)])]
 for (a, b), (c, e) in zip(P, P[1:]): bar((a, 0, b), (c, 0, e), .34, LW, .5)

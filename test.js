@@ -84,4 +84,7 @@ for (let i = 0; i < 600; i++) stepCar(a, { thr: 0, brk: 0 }, p, 1 / 120); assert
   for (let s = 300; s < p.finish; s += 37) for (const d of [-7, 0, 6]) for (const yaw of [0, .4, -.9, 3.1]) { stand(p, s, d, yaw, -1.3, 1.35, .8, o); [[-.8, -1.3], [.8, -1.3], [-.8, 1.35], [.8, 1.35]].forEach(([x, z], i) => worst = Math.max(worst, Math.abs(o.y - z * Math.tan(o.pitch) + x * Math.tan(o.roll) - o.g[i]))); }
   assert(worst < .06, 'wheel travel needed ' + worst);
 }
+// A // comment in the middle of a one-line statement silences the rest of it: that once switched off the lens blur.
+const { readdirSync, readFileSync } = await import('node:fs');
+for (const f of readdirSync(new URL('src', import.meta.url))) readFileSync(new URL('src/' + f, import.meta.url), 'utf8').split('\n').forEach((l, i) => assert(!/(^|\s)\/\/.*(\) \{|\); \}|\);\s*$)/.test(l), `code hidden behind a comment: ${f}:${i + 1}`));
 console.log('ok');
