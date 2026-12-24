@@ -575,7 +575,7 @@ export function buildWorld(st, p, oneWay, mood = 0, parked) {
   for (const side of [-1, 1]) {
     const pos = new Float32Array(n * m * 3), nor = new Float32Array(n * m * 3), col = new Float32Array(n * m * 3), uv = new Float32Array(n * m * 2), rk = new Float32Array(n * m), fz = new Float32Array(n * m); // fz: how far the carved land has taken over
     for (let i = 0; i < n; i++) {
-      const ch = Math.cos(p.h[i]), sh = Math.sin(p.h[i]); let arc = 0;
+      const ch = Math.cos(p.h[i]), sh = Math.sin(p.h[i]), bore = Math.min(99, ...tunnels.map(([a, b]) => Math.max(0, a - i, i - b))); let arc = 0;
       for (let j = 0; j < m; j++) {
         // Perpendicular near the road, then due east/west: rows never cross, however tight the bend.
         const o = COL[j], a = Math.min(o, 13), b = o - a, x = p.x[i] + side * (ch * a + b), z = p.z[i] + side * sh * a, d = a + b * ch;
@@ -596,7 +596,7 @@ export function buildWorld(st, p, oneWay, mood = 0, parked) {
           const up = y - p.y[i], cut = up < 24 ? up : up < 42 ? 24 + (up - 24) * .1 : up < 58 ? 25.8 + (up - 42) * 1.7 : 53 + (up - 58) * .12; y = p.y[i] + lerp(cut, up, g * .75) + (ridged(x * .019 + 3, z * .019, 3) - .42) * smooth(5, 34, up) * lerp(17, 9, g) + (ridged(x * .052, z * .052 + 8, 2) - .4) * smooth(8, 30, up) * 4.5; // two hard beds cap every hill at the same height: benches and flat tops, no peaks; and every storm has cut its gullies into them
         } else {
           const w = side > 0 ? cliff(i * STEP) : 1 - cliff(i * STEP), up = smooth(12, 36, d) * (8 + N * 42) + (carved ? smooth(80, 620, d) * (20 + 110 * N2) : smooth(30, 480, d) * 330 * N2), dn = -smooth(12, 60 + N * 60, d) * (30 + N * 60) + (carved ? smooth(200, 620, d) * (60 + 140 * N2) : smooth(180, 620, d) * 330 * N2); if (carved) y += E * lerp(1.2, 1.05, w);
-          y += lerp(dn, up, w); if (tun[i]) y = Math.max(y, p.y[i] + 10 + Math.min(d - 10, 40) * .5);
+          y += lerp(dn, up, w); if (bore < 60) { const a = bore * STEP, rough = (ridged(x / 47, z / 47, 3) - .42) * 24 * smooth(13, 34, d) + (fbm(x * .1, z * .1, 2) - .5) * 9 * smooth(12, 20, d), top = 10 + Math.min(d - 10, 40) * .5 - Math.max(0, d - 58) * .55 - a * .4 + rough; y = Math.max(y, p.y[i] + (a ? Math.min(top, (d - 11 - a * .75) * 1.25 + rough * .8) : d < 24 ? Math.max(top, 9.6) : top)); } // a spur of the mountain runs out over the tunnel, cut back on both sides of its mouth
         }
         if (!carved && (coast && side * bay < 0 || pass) && d > (corn ? 70 : 14)) y += (timber ? .3 : 1) * ( (Math.abs(2 * fbm(x * .013 + 7, z * .013 + 7, 3) - 1) - .22) * Math.min(d - 14, 110) * .34 + (d > 40 ? (ridged(x * .021, z * .021, 3) - .38) * Math.min(d - 40, 130) * .2 * smooth(420, 160, d) : 0) + (pass && d > 60 ? (ridged(x * .0065 + 4, z * .0065, 2) - .38) * Math.min(d - 60, 260) * .62 : 0)); // gullies and spurs
         if (river && z < river.south && z > river.north) y = river.y - 5;
