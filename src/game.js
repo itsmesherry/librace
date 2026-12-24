@@ -12,7 +12,7 @@ import { makeHud } from './hud.js';
 import { makeGarage } from './garage.js';
 import { shade, fineSun, glare, BLINK } from './shade.js';
 import { smoke, smokeU, puff, clearSmoke } from './smoke.js';
-import { makeCar, makeCockpit, SHELL_LEN, carMats, carSun, carRain, reflect, resetReflect } from './cars.js';
+import { makeCar, makeCockpit, SHELL_LEN, carMats, carSun, carDisc, carRain, reflect, resetReflect } from './cars.js';
 import { initAudio, driveAudio, musicTick, sfx, audio, bang } from './audio.js';
 
 const $ = id => document.getElementById(id), MPH = 2.237, START = 60, HZ = 1 / 120;
@@ -78,7 +78,7 @@ let loaded = '', envRT; function loadStage(i, mood = 0) {
   sp.fill(0); sg.attributes.position.needsUpdate = true;
 }
 function grade() { // how the camera sees this road
-  const T = world.T, U = post.U; U.lens.value.y = 0; carMats.lamp.emissiveIntensity = T.night ? 5 : .9; U.bloom.value = T.night ? .16 : .07; U.rays.value = T.rays; U.tint.value.set(...(T.tint || [1, 1, 1])); U.leaf.value = T.snow || T.night || world.mesa ? 0 : .16; U.film.value.set(...(T.snow ? [.45, .45, 1.12, 0] : T.night ? [.65, .45, 1.12, .1] : T.sunI < 2 ? [.55, .35, 1.12, .2] : world.mesa ? [.7, .45, 1, .1] : [.8, .5, 1.1, .2])); /* film: colour kept in bright light, contrast, colour, lift for weak colours */
+  const T = world.T, U = post.U; U.lens.value.y = 0; carDisc.value = T.sunI < 2 && (T.rain || !T.night) ? .02 : 1; carMats.lamp.emissiveIntensity = T.night ? 5 : .9; U.bloom.value = T.night ? .16 : .07; U.rays.value = T.rays; U.tint.value.set(...(T.tint || [1, 1, 1])); U.leaf.value = T.snow || T.night || world.mesa ? 0 : .16; U.film.value.set(...(T.snow ? [.45, .45, 1.12, 0] : T.night ? [.65, .45, 1.12, .1] : T.sunI < 2 ? [.55, .35, 1.12, .2] : world.mesa ? [.7, .45, 1, .1] : [.8, .5, 1.1, .2])); /* film: colour kept in bright light, contrast, colour, lift for weak colours */
 }
 // Everything on the road is drawn once, seen or not, while the loading screen is still up: no shape or shader is met for the first time in the middle of a race.
 let warm = ''; function warmUp() { const k = loaded + '|' + carI; if (k === warm) return; warm = k; const back = []; scene.traverse(o => { if (!o.isLight && o !== scene) { back.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } }); post.render(scene, cam); for (const [o, v, c] of back) { o.visible = v; o.frustumCulled = c; } }
@@ -320,7 +320,7 @@ let boardAt = 0; function hud() {
 // ---- the garage: the home and garage screens ----
 const garage = await makeGarage(R), camG = { x: .75, v: 0 }; let inside = false;
 function indoors(dt) {
-  const v = me.vis, g = v.g, U = post.U; if (!inside) { inside = true; garage.enter(); resetReflect(); carMats.lamp.emissiveIntensity = 2.6; carSun.value = 1; carRain.value.x = 0; }
+  const v = me.vis, g = v.g, U = post.U; if (!inside) { inside = true; garage.enter(); resetReflect(); carMats.lamp.emissiveIntensity = 2.6; carSun.value = carDisc.value = 1; carRain.value.x = 0; }
   if (g.parent !== garage.scene) { // a car just driven in: parked straight, front wheels turned to the camera
     garage.scene.add(g); g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); v.body.position.set(0, 0, 0); v.body.rotation.set(0, 0, 0); v.body.visible = true; v.blob.visible = true; v.flame.visible = cockpit.g.visible = false; v.dirt(0); v.damage(0); v.mats.tail.emissiveIntensity = .5;
     for (const w of v.wheels) { w.hub.visible = w.spokes.visible = true; w.blur.visible = false; w.hub.position.y = .341; w.hub.rotation.y = w.front ? .36 : 0; }
