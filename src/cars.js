@@ -235,7 +235,7 @@ export function makeCockpit(rt, mirrorOf) {
   const add = (q, m, p) => { const o = new THREE.Mesh(q, m); (p || g).add(o); return o; };
   add(CAB.trim, cabMat);
   // the screen in the dash: a map of the road ahead that turns with the car
-  const nav = document.createElement('canvas'); nav.width = 512; nav.height = 288; const N = nav.getContext('2d'), navT = new THREE.CanvasTexture(nav); navT.colorSpace = THREE.SRGBColorSpace; const chart = add(new THREE.PlaneGeometry(.252, .1417).rotateX(-.14), new THREE.MeshBasicMaterial({ map: navT, toneMapped: false })); chart.position.set(.42, -.2985, -.6245); let beat = 0;
+  const nav = document.createElement('canvas'); nav.width = 512; nav.height = 288; const N = nav.getContext('2d'), navT = new THREE.CanvasTexture(nav); navT.colorSpace = THREE.SRGBColorSpace; for (const q of [tex, navT]) { q.generateMipmaps = false; q.minFilter = THREE.LinearFilter; } const chart = add(new THREE.PlaneGeometry(.252, .1417).rotateX(-.14), new THREE.MeshBasicMaterial({ map: navT, toneMapped: false })); chart.position.set(.42, -.2985, -.6245);
   const plot = (c, p, others, name, kmh) => {
     const i0 = clamp(c.s / 5, 0, p.n - 2), h = c.h ?? p.h[i0 | 0], X = 170, Y = 214, k = .42, sn = Math.sin(h), cs = Math.cos(h), q = i0 % 1, at = (i, d) => { const j = clamp(i | 0, 0, p.n - 2), f = i - j, x = p.x[j] + (p.x[j + 1] - p.x[j]) * f + Math.cos(p.h[j]) * d, z = p.z[j] + (p.z[j + 1] - p.z[j]) * f + Math.sin(p.h[j]) * d; return [x, z]; }, [ox, oz] = at(i0, 0), to = ([x, z]) => { x -= ox; z -= oz; return [X + (x * cs + z * sn) * k, Y - (x * sn - z * cs) * k]; };
     N.fillStyle = '#0d1218'; N.fillRect(0, 0, 512, 288); N.lineCap = N.lineJoin = 'round'; N.strokeStyle = 'rgba(120,150,180,.10)'; N.lineWidth = 1.5; for (let a = -8; a < 9; a++) for (const w of [0, 1]) { const g0 = (w ? oz : ox) - (w ? oz : ox) % 200 + a * 200, e = [-1700, 1700].map(b => to(w ? [ox + b, g0] : [g0, oz + b])); N.beginPath(); N.moveTo(...e[0]); N.lineTo(...e[1]); N.stroke(); }
@@ -263,8 +263,8 @@ export function makeCockpit(rt, mirrorOf) {
   // the windscreen in the rain, and its wiper
   const q = new THREE.PlaneGeometry(1, 1), pane = add(q, screenMat(mirrorOf)); q.attributes.position.array.set([-.83, .62, -.434, 1.95, .62, -.434, -.66, -.24, -1.16, 1.34, -.24, -1.16]); q.attributes.uv.array.set([-.83, 1.126, 1.95, 1.126, -.66, 0, 1.34, 0]); pane.renderOrder = 60; pane.frustumCulled = false;
   const foot = new THREE.Group(), wiper = new THREE.Group(); foot.position.set(.335, -.263, -1.179); foot.rotation.x = .7012; g.add(foot); foot.add(wiper); add(flat(mergeGeometries([box(.011, .84, .02, 0, .5, -.012), box(.026, .56, .012, 0, .27, -.03), box(.05, .05, .03, 0, 0, -.03)]), 0x0a0a0b, .5), trimMat, wiper);
-  return { g, wheel, update(c, cam, world, kmh, path, others, name) {
-    if (!(beat++ % 4)) plot(c, path, others, name, kmh);
+  return { g, wheel, update(c, cam, world, kmh, path, others, name, frame) {
+    if (frame % 6 === 2) plot(c, path, others, name, kmh); // between two frames of the mirror
     wheel.updateMatrix(); col.updateMatrix(); for (const { a, wrist, elbow } of arms) { a.position.copy(wrist).applyMatrix4(wheel.matrix).applyMatrix4(col.matrix); a.quaternion.setFromUnitVectors(Z, dir.subVectors(elbow, a.position).normalize()); }
     g.updateMatrixWorld(); CABIN.toCab.value.copy(g.matrixWorld).invert(); CABIN.sunC.value.copy(world.sun).transformDirection(CABIN.toCab.value); CABIN.dials.value = world.T.night ? .03 : 0; CABIN.toCab.value.multiply(cam.matrixWorld);
     pane.visible = foot.visible = carRain.value.x > 0; wiper.rotation.z = -wipeAt(carRain.value.y);
