@@ -59,14 +59,14 @@ const room = s => { s.uniforms.roomOn = ROOM.on; s.uniforms.tube = LAMPS.tube; s
 const FINISH = { gloss: [.05, 0, 0, { metalness: .3, roughness: .5, clearcoat: 1, clearcoatRoughness: .02 }], metallic: [.17, 0, 0, { metalness: .72, roughness: .34, clearcoat: 1, clearcoatRoughness: .02 }], matte: [0, 0, 4.5, { metalness: .25, roughness: .62, clearcoat: .22, clearcoatRoughness: .55 }], pearl: [.10, 1, 0, { metalness: .5, roughness: .34, clearcoat: 1, clearcoatRoughness: .02 }] };
 // Street and tunnel lamps light the cars as they pass beneath: the four nearest, found by shade.js. xyz: where, w: how its light thins out; colour, w: how fast.
 const lampSet = () => ({ P: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 9, 0, 1)) }, C: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) } }), LIVELAMPS = lampSet();
-const LAMPLIT = `{ vec3 wp = cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz; IncidentLight lm; lm.visible = true; float was = material.roughness; material.roughness = max(was, .16);
+const LAMPLIT = `{ vec3 wp = cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz; IncidentLight lm; lm.visible = true; float was = material.roughness; material.roughness = max(was, .16); vec3 s0 = reflectedLight.directSpecular;
   #ifdef USE_CLEARCOAT
-  float cc = material.clearcoatRoughness; material.clearcoatRoughness = max(cc, .13);
+  vec3 c0 = clearcoatSpecularDirect; float cc = material.clearcoatRoughness; material.clearcoatRoughness = max(cc, .13);
   #endif
   for (int i = 0; i < 4; i++) if (lampC[i].r > 0.) { vec3 L = lampP[i].xyz - wp; lm.color = lampC[i].rgb * pow(1. + dot(L.xz, L.xz) / lampP[i].w, .5 - lampC[i].w); if (lm.color.r < .02) continue; lm.direction = normalize((viewMatrix * vec4(L, 0.)).xyz); RE_Direct(lm, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); }
-  material.roughness = was;
+  material.roughness = was; s0 = reflectedLight.directSpecular - s0; reflectedLight.directSpecular -= s0 * (1. - 1. / (1. + s0.r * .5)); // a lamp in the paint is a glint, not a flare
   #ifdef USE_CLEARCOAT
-  material.clearcoatRoughness = cc;
+  material.clearcoatRoughness = cc; c0 = clearcoatSpecularDirect - c0; clearcoatSpecularDirect -= c0 * (1. - 1. / (1. + c0.r * .45));
   #endif
 }`;
 export const carSun = { value: 1 }, carDisc = { value: 1 }; // cars darken together when the road runs into the shade of a cliff or a cloud; under a closed sky there is no disc of the sun to shine in the paint
