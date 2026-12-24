@@ -13,6 +13,6 @@ def save(a, name, cut, OUT):  # rows already run bottom to top here once flipped
     a = np.ascontiguousarray(a[::-1]).astype(np.float32); o = []
     while True:
         o.append(bc3(np.clip(a, 0, 1)))
-        if min(a.shape[:2]) <= 4: break
+        if min(a.shape[:2]) <= 4 or min(a.shape[:2]) // 2 % 4: break
         s = lambda v: v.reshape(v.shape[0] // 2, 2, v.shape[1] // 2, 2, -1).sum((1, 3)); w = a[..., 3:] + .02 if cut else np.ones_like(a[..., 3:]); a = np.dstack([s(a[..., :3] * w) / s(w), s(a[..., 3:]) / 4])
     open(f'{OUT}/{name}.bc3.gz', 'wb').write(gzip.compress(b''.join(o), 6)); print('SAVED', name, len(o), 'levels')

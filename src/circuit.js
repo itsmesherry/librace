@@ -40,7 +40,7 @@ function people() { // 16 spectators, sitting (top row) and on their feet (botto
 export function buildRing(st, p, mood = 0) {
   const T = W.lightOf(st, mood), N = p.lap / STEP, R = rng(st.seed + 5), root = new THREE.Group(), trash = [], own = o => (trash.push(o), o), night = T.night, wet = T.wet > .3, wall = p.wall, IN = st.rev ? -1 : 1, wr = i => (i % N + N) % N; // IN: which side of the road the infield is on
   const [ax, az] = [.83, -.56]; if (T.high) T.elev = 2.6; /* floodlights shine down from their masts, wherever the moon is */ const sun = new THREE.Vector3(ax, T.elev, az).normalize(), S = W.SURF.pass, [rockT, turfT, , turfC] = S, grit = W.scan.dry_ground_rocks[0]; for (const q of [turfT, turfC, rockT, grit]) own(q);
-  const dome = W.sky(T, sun); dome.frustumCulled = false; dome.renderOrder = 10; root.add(dome); own(dome.geometry); own(dome.material); if (T.photo) own(W.skyT[T.photo[0]]); dome.add(W.range(st, T, sun, own, rockT));
+  const dome = W.sky(T, sun); dome.frustumCulled = false; dome.renderOrder = 10; root.add(dome); own(dome.geometry); own(dome.material); if (T.photo) own(W.skyT[T.photo[0]]); const far = W.range(st, T, sun, own, rockT); dome.add(far);
   const line = p.line / STEP, turn = i => p.corners[st.rev ? p.corners.length - 1 - i : i], part = (i, a, b) => { const q = turn(i).apex; return st.rev ? [q - b, q - a] : [q + a, q + b]; }; // stretches of road named from the forward lap, valid both ways
 
   // ---- places along the lap ----
@@ -294,7 +294,7 @@ export function buildRing(st, p, mood = 0) {
   const rain = T.rain ? W.rainfall(T, R, own) : null; if (rain) root.add(rain);
 
   return {
-    root, T, sun, dome, mesa: false, lamps: W.nearest(night ? MASTS.map(([x, y, z]) => ({ x, y, z, h2: 1500, q: 1.5, r: 2.5, c: new THREE.Color(T.sun).multiplyScalar(T.sunI * sun.y * 1.435).toArray() })) : [], 26000), floodlit: night, tv, order, close(on) { turf.root.visible = !on; }, tunnelAt: () => 0,
+    root, T, sun, dome, far: far.ready, mesa: false, lamps: W.nearest(night ? MASTS.map(([x, y, z]) => ({ x, y, z, h2: 1500, q: 1.5, r: 2.5, c: new THREE.Color(T.sun).multiplyScalar(T.sunI * sun.y * 1.435).toArray() })) : [], 26000), floodlit: night, tv, order, close(on) { turf.root.visible = !on; }, tunnelAt: () => 0,
     ground: (r, s, off) => { const [x, , z] = P(r, s * off); return new THREE.Vector3(x, ground(x, z), z); },
     lights(n) { lamps.forEach((o, i) => { o.material.emissiveIntensity = (i >> 1) < n ? 9 : 0; }); }, // how many of the five pairs of start lights are lit
     update(t, cam, s, dt) { W.WIND.value = t; if (rain) rain.userData.follow(t, cam, dt); dome.position.copy(cam); dome.material.uniforms.t.value = t; wheel.userData.turn(t); for (const [o, u] of near) o.visible = (u.x - cam.x) ** 2 + (u.z - cam.z) ** 2 < 200000; const k = W.CLOUD.k.value; k.x = t * .0022; k.y = t * .0011; },
