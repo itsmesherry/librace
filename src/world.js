@@ -155,21 +155,20 @@ export function sky(T, sun) {
 const ridged = (x, z, o) => { let a = .5, h = 0, w = 1; for (; o--;) { let q = 1 - Math.abs(2 * noise(x + 90, z + 90) - 1); q *= q * w; w = Math.min(1, q * 1.7); h += a * q; x = x * 2.1 + 13; z = z * 2.1 + 7; a *= .5; } return h; };
 const FAR = {
   pass: (x, z, r) => (1050 * ridged(x / 1900 + 3, z / 1900, 7) + 330 * ridged(x / 420, z / 420, 4)) * smooth(1700, 2700, r) + 90 * fbm(x / 300, z / 300, 3), // in falling snow only
-  mesa: (x, z, r) => { const q = fbm(x / 620 + 60, z / 620 + 60, 4) + (ridged(x / 160, z / 160, 2) - .4) * .035; return (330 * smooth(.53, .56, q) + 170 * smooth(.49, .515, q) + 90 * smooth(.38, .5, q)) * smooth(1700, 2300, r) + 60 * fbm(x / 200, z / 200, 3); },
   city: (x, z, r) => { const c = Math.floor(Math.atan2(z, x) * 42), k = noise(c * 7.31 + 500, 3.7), b = fbm(x / 1500 + 40, z / 1500 + 40, 2); return r > 2100 ? 60 + 620 * k * k * smooth(.35, .62, b) * (r < 2700 ? .7 : 1) : 0; },
 };
 // The mountains: rivers carved them (blender/ranges.c), and these pictures hold the view of them all round from the road: what every spot is made of, which way it faces, how far off it is. Light, shade and haze come from here, so any hour and weather will do.
 const unzip = f => fetch(new URL(`../models/${f}.gz`, import.meta.url)).then(q => new Response(q.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 let farOf = {}; const farLand = look => farOf.look === look ? farOf.p : (farOf = { look, p: Promise.all([bc3(`far_${look}_a`, 8192, 768), bc3(`far_${look}_b`, 8192, 768), unzip('far_' + look)]) }).p;
-const WIDE = { pass: 20000, coast: 18000, corniche: 18000, timber: 16000, salt: 20000, via: 18000, ring: 16000 }, EYE = { pass: 95, coast: 95, corniche: 95, timber: 90, salt: 60, via: 90, ring: 70 }; // as in ranges.c
+const WIDE = { pass: 20000, coast: 18000, corniche: 18000, timber: 16000, salt: 20000, via: 18000, ring: 16000, mesa: 20000 }, EYE = { pass: 95, coast: 95, corniche: 95, timber: 90, salt: 60, via: 90, ring: 70, mesa: 44 }; // as in ranges.c
 function peaks(look, st, T, sun, own) {
-  const g = new THREE.Group(), LO = -.05, HI = look === 'pass' || look === 'corniche' ? .51 : .37, N = 256, turn = (st.rev ? .5 : 0) + (look === 'pass' ? (st.seed || 0) * .137 : 0), light = (c, k) => new THREE.Color(c).multiplyScalar(k / Math.PI);
+  const g = new THREE.Group(), LO = -.05, HI = look === 'pass' || look === 'corniche' ? .51 : .37, N = 256, turn = (st.rev ? .5 : 0) + (look === 'pass' ? (st.seed || 0) * .137 : st.view || 0) /* view: which part of the far land the road heads for */, light = (c, k) => new THREE.Color(c).multiplyScalar(k / Math.PI);
   g.ready = farLand(look).then(([A, B, D]) => {
     A.wrapS = B.wrapS = THREE.RepeatWrapping; const d = new Uint8Array(D), relief = own(new THREE.DataTexture(d.subarray(0, 512 * 512), 512, 512, THREE.RedFormat)), P = [], U = [], ix = []; relief.magFilter = relief.minFilter = THREE.LinearFilter; relief.needsUpdate = true; own(A); own(B);
     for (let i = 0; i < N; i++) { const top = LO + (HI - LO) * Math.min(1, (d[512 * 512 + (i + Math.round(turn * N)) % N] + 2) / 256); for (const [k, y] of [[i, LO], [i + 1, LO], [i, top], [i + 1, top]]) { const w = k / N * Math.PI * 2; P.push(Math.cos(w) * 2000, y * 2000, Math.sin(w) * 2000); U.push(k / N, y); } const o = i * 4; ix.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
     const G = own(new THREE.BufferGeometry()); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); G.setIndex(ix);
     const m = own(new THREE.ShaderMaterial({ side: THREE.DoubleSide, fog: false, alphaToCoverage: true, uniforms: { A: { value: A }, B: { value: B }, D: { value: relief }, hor: { value: new THREE.Color(T.fog) }, sun: { value: sun }, sunC: { value: light(T.sun, T.high ? .12 * Math.PI : T.sunI) }, h0: { value: light(T.hemi[0], T.hemi[2]) }, h1: { value: light(T.hemi[1], T.hemi[2]) },
-      row: { value: new THREE.Vector4(LO, HI, turn, EYE[look]) }, rot: { value: new THREE.Vector2(Math.cos(turn * Math.PI * 2), Math.sin(turn * Math.PI * 2)) }, k: { value: new THREE.Vector4(-Math.log(1 - Math.min(.97, T.haze * .72)) / 2500, 1 / WIDE[look], 0, look === 'via' && T.night ? 1 : 0) } }, // k: haze per metre, size, -, lights in the windows
+      row: { value: new THREE.Vector4(LO, HI, turn, EYE[look]) }, rot: { value: new THREE.Vector2(Math.cos(turn * Math.PI * 2), Math.sin(turn * Math.PI * 2)) }, k: { value: new THREE.Vector4(-Math.log(1 - Math.min(.97, T.haze * (look === 'mesa' && T.haze < .6 ? .45 : .72))) / 2500, 1 / WIDE[look], 0, look === 'via' && T.night ? 1 : 0) } }, // k: haze per metre, size, -, lights in the windows
       vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position.z=gl_Position.w*.99996; }',
       fragmentShader: `varying vec2 u; uniform sampler2D A,B; uniform highp sampler2D D; uniform vec3 hor,sun,sunC,h0,h1; uniform vec4 row,k; uniform vec2 rot;
         void main(){ vec2 q=vec2(u.x+row.z,(u.y-row.x)/(row.y-row.x)); vec4 b=texture2D(B,q); if(b.r<.05) discard; vec4 a=texture2D(A,q);
@@ -188,14 +187,14 @@ const forest = (st, x, z) => { const [a, b] = corner(st); return FRONTW[piece(st
 export function range(st, T, sun, own, rockT) {
   const look = st.look || st.id, flip = st.rev ? -1 : 1; if (WIDE[look] && !T.snow) return peaks(look, st, T, sun, own);
   const NA = 960, NR = 40, H = (x, z, r) => FAR[look](x * flip, z * flip, r), g = new THREE.Group(), sunC = new THREE.Color(T.sun).multiplyScalar(T.high ? .12 : T.sunI / Math.PI), h0 = new THREE.Color(T.hemi[0]).multiplyScalar(T.hemi[2] / Math.PI), h1 = new THREE.Color(T.hemi[1]).multiplyScalar(T.hemi[2] / Math.PI);
-  const [lo, hi, rk, rk2] = { pass: [0x33472c, 0x54603a, 0x55585c, 0x7c8086], mesa: [0x9a6844, 0xb48458, 0x8c4228, 0xb86a40], city: [0x14161e, 0x1c1e28, 0x1a1c26, 0x242632] }[look].map(q => new THREE.Color(q)), snow = new THREE.Color(0xe6edf5);
+  const [lo, hi, rk, rk2] = { pass: [0x33472c, 0x54603a, 0x55585c, 0x7c8086], city: [0x14161e, 0x1c1e28, 0x1a1c26, 0x242632] }[look].map(q => new THREE.Color(q)), snow = new THREE.Color(0xe6edf5);
   const pos = new Float32Array(NA * NR * 3), col = new Float32Array(NA * NR * 3), uv = new Float32Array(NA * NR * 2), N = new THREE.Vector3(), C2 = new THREE.Vector3(), C = new THREE.Color(), D = new THREE.Color();
   const at = (a, j) => { const w = a / NA * Math.PI * 2, r = 1700 + 1700 * j / (NR - 1); return [Math.cos(w) * r, Math.sin(w) * r, r, w]; }, Y = new Float32Array(NA * NR), E1 = new THREE.Vector3(), E2 = new THREE.Vector3();
   for (let a = 0; a < NA; a++) for (let j = 0; j < NR; j++) { const [x, z, r] = at(a, j); Y[a * NR + j] = H(x, z, r); }
   for (let a = 0; a < NA; a++) for (let j = 0; j < NR; j++) {
     const [x, z, r, w] = at(a, j), y = Y[a * NR + j], q = (a * NR + j) * 3, P = (b, i) => { const k = clamp(i, 0, NR - 1), c = (b + NA) % NA, o = at(c, k); return [o[0], Y[c * NR + k], o[1]]; };
     N.crossVectors(E1.set(...P(a, j + 1)).sub(E2.set(...P(a, j - 1))), E2.set(...P(a - 1, j)).sub(C2.set(...P(a + 1, j)))).normalize(); if (N.y < 0) N.negate(); const v = noise(x / 90 + 70, z / 90 + 70), steep = smooth(.86, .62, N.y);
-    C.copy(lo).lerp(hi, v).lerp(D.copy(rk).lerp(rk2, st.id === 'mesa' ? noise(y / 22 + 40, 2) : v), steep); if (T.snow) C.lerp(snow, smooth(-200, 0, y + v * 170) * smooth(.42, .72, N.y + (noise(x / 35 + 50, z / 35 + 50) - .5) * .3));
+    C.copy(lo).lerp(hi, v).lerp(D.copy(rk).lerp(rk2, v), steep); if (T.snow) C.lerp(snow, smooth(-200, 0, y + v * 170) * smooth(.42, .72, N.y + (noise(x / 35 + 50, z / 35 + 50) - .5) * .3));
     const l = Math.max(0, N.dot(sun)), u = N.y * .5 + .5; pos.set([x, y - 110, z], q); for (const [k, ch] of ['r', 'g', 'b'].entries()) col[q + k] = C[ch] * (sunC[ch] * l + lerp(h1[ch], h0[ch], u)); uv.set([w * 14 / (Math.PI * 2), y / 760 + r / 1900], (a * NR + j) * 2);
   }
   const m = own(new THREE.ShaderMaterial({ side: THREE.DoubleSide, fog: false, uniforms: { rockT: { value: rockT }, hor: { value: new THREE.Color(T.fog) }, sun: { value: sun }, hz: { value: T.haze }, lit: { value: st.id === 'city' && T.night ? 1 : 0 } },
@@ -562,8 +561,8 @@ export function buildWorld(st, p, oneWay, mood = 0) {
           if (side * bay > 0) { const e = Math.max(10, d - (corn ? 9 * terr(i * STEP) + 3 : 0) - (ridged(x / 46, z / 46, 3) - .3) * 34 * smooth(11, 20, d)); y = Math.max(-14, y - smooth(10.5, 20 + N * 38, e) * (y + 16) * (.55 + N * .9) - (d - 10) * .12); if (tun[i] === 1) y = Math.max(y, p.y[i] + 9 + Math.min(d - 10, 12) * .3 - Math.max(0, d - 20) * 2.4); }
           else y += smooth(13, 34, d) * (4 + N * 26) * smooth(.25, .6, N2 + .1) + E * .62 + smooth(80, 420, d) * 70 * N2 + (N - .45) * Math.min(d, 60) * .2;
         } else if (mesa) {
-          const g = gorge(i * STEP, side), w0 = lerp(46, 13, g) + (N - .5) * lerp(70, 7, g), H = lerp(12 + 70 * smooth(.5, .66, N2), 34 + N2 * 46, g), u = clamp((d - w0) / lerp(60, 24, g), 0, 1) * 3, f = Math.min(2, u | 0), q = (f + smooth(.42, .9, u - f)) / 3; // three ledges, each with a skirt of rubble
-          y += H * q + (N - .5) * Math.min(d - 10, 60) * .11 * (1 - q) + smooth(180, 620, d) * 90 * N2 - smooth(14, 80, d) * 9 * (1 - g) * N2;
+          const g = gorge(i * STEP, side), w0 = lerp(46, 13, g) + (N - .5) * lerp(70, 7, g), H = lerp(3 + 30 * smooth(.54, .58, N2) + 44 * smooth(.63, .67, N2), 34 + N2 * 46, g) /* open desert lies low, so that the far mesas stand up behind it */, u = clamp((d - w0) / lerp(60, 24, g), 0, 1) * 3, f = Math.min(2, u | 0), q = (f + smooth(.42, .9, u - f)) / 3; // three ledges, each with a skirt of rubble
+          y += H * q + (N - .5) * Math.min(d - 10, 60) * .11 * (1 - q) + smooth(180, 620, d) * lerp(24, 90, g) * N2 - smooth(14, 80, d) * 9 * (1 - g) * N2;
         } else {
           const w = side > 0 ? cliff(i * STEP) : 1 - cliff(i * STEP), up = smooth(12, 36, d) * (8 + N * 42) + (carved ? smooth(80, 620, d) * (20 + 110 * N2) : smooth(30, 480, d) * 330 * N2), dn = -smooth(12, 60 + N * 60, d) * (30 + N * 60) + (carved ? smooth(200, 620, d) * (60 + 140 * N2) : smooth(180, 620, d) * 330 * N2); if (carved) y += E * lerp(1.2, 1.05, w);
           y += lerp(dn, up, w); if (tun[i]) y = Math.max(y, p.y[i] + 10 + Math.min(d - 10, 40) * .5);

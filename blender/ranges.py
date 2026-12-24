@@ -1,7 +1,7 @@
 # The far mountains: runs ranges.c (needs cc) and packs what it sees for the graphics card. python3 from Blender: blender/ranges.py [look ...] [grid=2048] [keep=folder with earlier results]
 import gzip, os, subprocess, sys, tempfile, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); from bc3 import save
-OUT = os.path.join(HERE, '..', 'models'); opt = dict(a.split('=') for a in sys.argv[1:] if '=' in a); looks = [a for a in sys.argv[1:] if '=' not in a] or ['firs', 'oaks', 'front', 'pass', 'coast', 'corniche', 'timber', 'salt', 'via', 'ring']
+OUT = os.path.join(HERE, '..', 'models'); opt = dict(a.split('=') for a in sys.argv[1:] if '=' in a); looks = [a for a in sys.argv[1:] if '=' not in a] or ['firs', 'oaks', 'front', 'pass', 'coast', 'corniche', 'timber', 'salt', 'via', 'ring', 'mesa']
 tmp = opt.get('keep') or tempfile.mkdtemp(); exe = tempfile.mktemp(); subprocess.check_call(['cc', '-O3', '-ffast-math', '-o', exe, os.path.join(HERE, 'ranges.c'), '-lm'])
 todo = [] if 'pack' in opt else list(looks); run = []
 while todo or run: # two at a time

@@ -279,11 +279,11 @@ export const STAGES = [
   { id: 'coast', name: 'SALTWIND COAST', tag: 'Cliffside highway at golden hour', seed: 41, length: 8600, R: [165, 460], straight: [50, 280], base: 42, climb: 26, hills: [13, 4.5] },
   { id: 'pass', name: 'KESTREL PASS', tag: 'Alpine switchbacks, tunnels and snow', seed: 77, length: 7600, R: [105, 320], straight: [30, 190], base: 60, climb: 170, hills: [12, 5] },
   { id: 'city', name: 'NEON BASIN', tag: 'Rain-slick expressway after midnight', seed: 230, length: 8800, R: [230, 640], straight: [80, 380], base: 20, climb: 0, hills: [8, 4] },
-  { id: 'mesa', name: 'REDSTONE MESA', tag: 'Desert straights between red rock walls', seed: 118, length: 9400, R: [240, 700], straight: [140, 520], base: 60, climb: 40, hills: [11, 5] },
+  { id: 'mesa', name: 'REDSTONE MESA', view: .85, tag: 'Desert straights between red rock walls', seed: 118, length: 9400, R: [240, 700], straight: [140, 520], base: 60, climb: 40, hills: [11, 5] },
   { id: 'coast', name: 'LANTERN POINT', tag: 'The tight old cliff road past the lighthouse', seed: 612, length: 7000, R: [120, 330], straight: [30, 200], base: 38, climb: 34, hills: [12, 5] },
   { id: 'pass', name: 'GLASSWATER DESCENT', tag: 'Fast valley sweepers under the glacier', seed: 905, length: 8400, R: [190, 520], straight: [60, 320], base: 60, climb: 120, hills: [13, 5], snowline: 260 },
   { id: 'city', name: 'HARBOR LOOP', tag: 'Tight ramps and dockside lights', seed: 377, length: 7200, R: [150, 420], straight: [50, 260], base: 20, climb: 0, hills: [9, 5] },
-  { id: 'mesa', name: 'SUNFALL CANYON', tag: 'Blind crests through a narrow gorge', seed: 541, length: 7400, R: [140, 380], straight: [40, 240], base: 60, climb: 70, hills: [15, 6] },
+  { id: 'mesa', name: 'SUNFALL CANYON', view: .358, tag: 'Blind crests through a narrow gorge', seed: 541, length: 7400, R: [140, 380], straight: [40, 240], base: 60, climb: 70, hills: [15, 6] },
   // The next four are drawn by hand. id = the family (sound, dirt, weather rules), look = the place. plan, rise: see buildPath.
   { /* the crest at 2130 m throws a car into the air for 1 to 1.5 s, both ways: event 5.3 asks for it */ id: 'pass', look: 'timber', name: 'TIMBERLINE', tag: 'Fast logging road under giant firs', seed: 1203, length: 8200, base: 60, climb: 0, hills: [5, 3],
     plan: [[34, 460, 40], [-26, 380, 60], [6, 260, 10], [-22, 150, 0], [14, 140, 0], [-20, 140, 0], [8, 170, 300], [46, 320, 40], [-42, 400, 140], [-4, 240, 300], [-32, 200, 0], [22, 135, 20], [-14, 150, 0], [20, 150, 120], [-46, 440, 60], [18, 220, 30], [-6, 170, 0], [26, 150, 260], [-40, 190, 40], [20, 330, 420]],
