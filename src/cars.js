@@ -52,7 +52,9 @@ const INROOM = `${LAMP}
   `, ROOMENV = 'uniform float roomOn; uniform vec4 tube[24];\n' + THREE.ShaderChunk.envmap_physical_pars_fragment.replace('vec3 getIBLRadiance(', INROOM + 'vec3 getIBLRadiance(').replace('reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );', `reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );
     vec3 lampsSeen = vec3(0.); float most = 1e4, open = 1.; if (roomOn > .5) { vec3 p = cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz; float sharpness = smoothstep(.34, .20, roughness); if (sharpness > 0.) lampsSeen = strips(p, reflectVec, roughness * roughness) * sharpness; most = mix(1e4, 1.4, sharpness); reflectVec = roomRay(p, reflectVec, open); }`).replace('return envMapColor.rgb * envMapIntensity;', 'return (min(envMapColor.rgb, vec3(most)) * open + lampsSeen) * envMapIntensity;');
 if (!ROOMENV.includes('lampsSeen = strips') || !ROOMENV.includes('* open')) throw Error('three.js changed its environment lookup: the garage reflections no longer fit');
-const room = s => { s.uniforms.roomOn = ROOM.on; s.uniforms.tube = LAMPS.tube; s.fragmentShader = s.fragmentShader.replace('#include <envmap_physical_pars_fragment>', ROOMENV); };
+// Dipped beams end in a sharp line at the height of the lamps: another car's bumper shines in them and its roof stays dark. (The scenery is lit by the full cone, as on an empty road.)
+const DIPPED = THREE.ShaderChunk.lights_pars_begin.replace('spotLight.penumbraCos, angleCos );', `spotLight.penumbraCos, angleCos ); { vec3 up = viewMatrix[1].xyz; up = normalize(up - dot(up, spotLight.direction) * spotLight.direction); spotAttenuation *= mix(.05, 1., smoothstep(.085, .02, dot(-light.direction, up))) * clamp(length(lVector) / 26., .15, 1.); }`);
+const room = s => { s.uniforms.roomOn = ROOM.on; s.uniforms.tube = LAMPS.tube; s.fragmentShader = s.fragmentShader.replace('#include <envmap_physical_pars_fragment>', ROOMENV).replace('#include <lights_pars_begin>', DIPPED); };
 // Paint finishes: [flake, colour-shift, reflection blur], then how the clear coat and base behave. 'gloss' is the default.
 const FINISH = { gloss: [.05, 0, 0, { metalness: .3, roughness: .5, clearcoat: 1, clearcoatRoughness: .02 }], metallic: [.17, 0, 0, { metalness: .72, roughness: .34, clearcoat: 1, clearcoatRoughness: .02 }], matte: [0, 0, 4.5, { metalness: .25, roughness: .62, clearcoat: .22, clearcoatRoughness: .55 }], pearl: [.10, 1, 0, { metalness: .5, roughness: .34, clearcoat: 1, clearcoatRoughness: .02 }] };
 // Street and tunnel lamps light the cars as they pass beneath: the four nearest, found by shade.js. xyz: where, w: how its light thins out; colour, w: how fast.
@@ -117,7 +119,7 @@ const trimMat = pbr(std(0xffffff), true), trimLive = pbr(std(0xffffff), true, fa
 const OWN = ['paint', 'glass', 'lens', 'tlens', 'tail', 'drl', 'caliper', 'spokes'], KIND = { disc: 1, rim: 2, face: 2, hub: 2, rubber: 3, mark: 4, grille: 5, carbon: 6 };
 function tint(g, c, rough, metal, kind = 0) { // colour a geometry for the shared material, keeping any baked occlusion
   g = g.index ? g.toNonIndexed() : g.clone(); const n = g.attributes.position.count, ao = g.attributes.color, col = new Float32Array(n * 3), rm = new Float32Array(n * 4), o = new THREE.BufferGeometry();
-  for (let i = 0; i < n; i++) { const a = ao ? ao.getX(i) : 1; col.set([c.r * a, c.g * a, c.b * a], i * 3); rm.set([rough, metal, a, kind], i * 4); }
+  for (let i = 0; i < n; i++) { const a = ao ? ao.getX(i) : 1; col.set(ao ? [c.r * a, c.g * ao.getY(i), c.b * ao.getZ(i)] : [c.r, c.g, c.b], i * 3); /* occlusion is grey, a lorry's grime is brown */ rm.set([rough, metal, a, kind], i * 4); }
   o.setAttribute('position', g.attributes.position); o.setAttribute('normal', g.attributes.normal); o.setAttribute('color', new THREE.BufferAttribute(col, 3)); o.setAttribute('rm', new THREE.BufferAttribute(rm, 4)); return o;
 }
 const flat = (g, hex, rough = .5, metal = 0) => tint(g, new THREE.Color(hex), rough, metal), one = new THREE.Color(1, 1, 1), DIM = new THREE.Color(.13, .13, .13);
@@ -151,10 +153,10 @@ for (const k of STREET.map(k => k + '_lo')) {
 for (const k in SH) delete SH[k].parts.amber;
 // Drop triangles nobody can see: no surface may move further than `err` metres, and shading, colour and material count as movement too.
 // The work takes two seconds, so its result lives in models/slim.bin: [corners before, corners after, corners...] per part. If a model changes, start with ?slim to write it afresh.
-const slimmable = files.flatMap(f => { const { paint, glass, ...rest } = SH[f].parts, mine = SPORT.includes(f); return [...(mine ? [] : [[paint, .004, 60], [glass, .004, 60]]), ...[...Object.values(rest), ...(SH[f].wheel || []).flatMap(q => Object.values(q))].map(g => [g, mine ? .001 : .004, 4])].filter(q => q[0]?.index); }); // glossy paint shows every ripple: the player's stays whole, the rest may barely bend
+const slimmable = files.flatMap(f => { const { paint, glass, ...rest } = SH[f].parts, mine = SPORT.includes(f); return [...(mine ? [] : [[paint, .004, 60], [glass, .004, 60]]), ...[...Object.values(rest), ...(SH[f].wheel || []).flatMap(q => Object.values(q))].map(g => [g, mine ? .001 : .004, 4, f === 'truck_lo' ? 20 : 4])].filter(q => q[0]?.index); }); // glossy paint shows every ripple: the player's stays whole, the rest may barely bend
 await MO.ready;
-const slim = (g, err, nw) => {
-  const A = g.attributes, n = A.position.count, v = new Float32Array(n * 10), w = err * 4, N = err * nw; for (let i = 0; i < n; i++) { let o = i * 10; for (const a of [A.normal, A.color, A.rm]) for (let k = 0; k < (a === A.rm ? 4 : 3); k++) v[o++] = a.getComponent(i, k); }
+const slim = (g, err, nw, cw = 4) => {
+  const A = g.attributes, n = A.position.count, v = new Float32Array(n * 10), w = err * cw, N = err * nw; for (let i = 0; i < n; i++) { let o = i * 10; for (const a of [A.normal, A.color, A.rm]) for (let k = 0; k < (a === A.rm ? 4 : 3); k++) v[o++] = a.getComponent(i, k); }
   return MO.simplifyWithAttributes(new Uint32Array(g.index.array), new Float32Array(A.position.array), 3, v, 10, [N, N, N, w, w, w, w, w, w, err * 50], null, 0, err, ['ErrorAbsolute'])[0];
 };
 if (/slim/.test(location.search)) window.SLIM = slimmable.flatMap(([g, ...how]) => { const q = slim(g, ...how); return [g.index.count, q.length, ...q]; });

@@ -667,14 +667,21 @@ def big(kind):  # lorry and coach: wheels are part of the body
             q('mirr', 'black', (.10, .13, .52), (s * 1.42, 4.02, 2.05), (0, 0, s * .15), .035); q('mirf', 'chrome', (.075, .01, .46), (s * 1.42, 3.952, 2.05), (0, 0, s * .15), .003); [q('ma', 'black', (.26, .03, .03), (s * 1.28, 4.0, z)) for z in (1.86, 2.26)]
             o.append(lathe('tank', 'chrome', [(-.55, .0001), (-.55, .27), (-.53, .29), (.53, .29), (.55, .27), (.55, .0001)], 24, 'y', (0, 0, 0))); o[-1].data.transform(Matrix.Translation((s * .84, .95, .72))); q('skirt', 'black', (.03, 2.3, .55), (s * 1.17, -.75, .76), b=.01); q('mark', 'amber', (.012, .10, .04), (s * 1.215, 1.7, 1.12)); q('mark', 'amber', (.012, .10, .04), (s * 1.215, -1.2, 1.12)); q('guard', 'black', (.42, 1.25, .03), (s * .98, 3.32 - .0, 1.03 if 0 else 1.0), b=.01)
         q('gr', 'black', (1.50, .03, .60), (0, 4.262, 1.24), b=.02); [q('grb', 'disc', (1.44, .03, .022), (0, 4.278, 1.00 + i * .095), (.4, 0, 0), .003) for i in range(6)]; o.append(text('ORRIN', 'chrome', .15, (0, 4.268, 1.60), (math.pi / 2, 0, math.pi))); face(4.30, .92, .60, .40, .20); q('np', 'plate', (.46, .012, .11), (0, 4.325, .48), b=.003); q('visor', 'black', (1.9, .22, .03), (0, 4.10, 2.55), (.35, 0, 0), .01)
-        q('box', 'white', (2.40, 6.35, 2.38), (0, -1.08, 2.26), b=.035); q('chas', 'gap', (.9, 7.6, .22), (0, -.2, .86), b=.0); q('chas2', 'gap', (2.2, 6.2, .06), (0, -1.08, 1.05), b=0)
+        q('box', 'white', (2.40, 6.35, 2.38), (0, -1.08, 2.26), b=.035); bm = bmesh.new(); bm.from_mesh(o[-1].data)
+        for a, lo, hi, n in ((0, -1.2, 1.2, 20), (1, -4.25, 2.1, 24), (2, 1.07, 3.45, 11)):  # cut fine enough to hold the dirt that grime() puts on it
+            for i in range(1, n): e = Vector((a == 0, a == 1, a == 2)); bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=e * (lo + (hi - lo) * i / n), plane_no=e)
+        bm.to_mesh(o[-1].data); bm.free(); sharp(o[-1]); q('chas', 'gap', (.9, 7.6, .22), (0, -.2, .86), b=.0); q('chas2', 'gap', (2.2, 6.2, .06), (0, -1.08, 1.05), b=0)
         for s in both:
             q('band', 'paint', (.012, 6.30, .42), (s * 1.202, -1.08, 1.60), b=0); o.append(text('SALTWIND FREIGHT', 'paint', .46, (s * 1.203, -1.05, 2.55), (math.pi / 2, 0, s * math.pi / 2)))
             for i in range(12): q('rib', 'white', (.012, .035, 2.30), (s * 1.202, 1.9 - i * .545, 2.26), b=0) if i in (0, 11) else None
             for z in (1.09, 3.42): q('rail', 'disc', (.03, 6.36, .06), (s * 1.195, -1.08, z), b=.006)
-            q('tl', 'black', (.46, .05, .16), (s * .94, -4.27, .86), b=.01); q('tail', 'tail', (.40, .02, .10), (s * .94, -4.30, .86), b=.004); q('pole', 'chrome', (.03, .03, 2.2), (s * .34, -4.28, 2.26)); q('hinge', 'disc', (.02, .03, 2.3), (s * 1.18, -4.26, 2.26)); q('tl2', 'tail', (.12, .015, .035), (s * 1.0, -4.262, 3.34), b=.002)
-            for i in range(4): q('chev', 'amber' if i % 2 == 0 else 'white', (.26, .012, .10), (s * (.13 + i * .27), -4.265, 1.16), b=0)
-        q('split', 'gap', (.014, .01, 2.32), (0, -4.258, 2.26), b=0); q('under', 'disc', (2.1, .10, .14), (0, -4.18, .52), b=.02); q('np2', 'plate', (.42, .012, .11), (0, -4.30, .86), b=.003); q('dash', 'interior', (2.0, .5, .3), (0, 3.7, 1.55), b=.04); q('bk', 'interior', (2.0, .1, 1.2), (0, 2.6, 1.9), b=0)
+            q('tl', 'black', (.46, .05, .16), (s * .94, -4.27, .86), b=.01); q('tail', 'tail', (.40, .02, .10), (s * .94, -4.30, .86), b=.004); q('frame', 'disc', (.055, .03, 2.40), (s * 1.178, -4.262, 2.26), b=.004); q('bump', 'black', (.13, .10, .13), (s * 1.12, -4.325, 1.085), b=.02)
+            for i, x in enumerate((.27, .85)):  # two locking rods to a door, in their guides, each with its handle folded flat
+                q('rod', 'disc', (.036, .036, 2.30), (s * x, -4.29, 2.26), b=.015); [q('guide', 'black', (.10, .055, .055), (s * x, -4.282, z), b=.01) for z in (1.32, 2.04, 2.74, 3.26)]; q('hand', 'disc', (.42, .02, .036), (s * (x + (.19 if i == 0 else -.19)), -4.312, 1.70 - i * .16), (0, s * (.05 if i else -.05), 0), .008); q('hasp', 'black', (.07, .05, .10), (s * (.62 if i == 0 else .50), -4.29, 1.70 - i * .16), b=.01)
+            for z in (1.42, 2.08, 2.72, 3.24): q('strap', 'disc', (.26, .014, .055), (s * 1.05, -4.264, z), b=.004); q('knuck', 'disc', (.045, .05, .10), (s * 1.19, -4.27, z), b=.012)
+            o.append(text('SALTWIND' if s < 0 else 'FREIGHT', 'paint', .17, (s * .59, -4.257, 2.42), (math.pi / 2, 0, 0))); q('tl2', 'tail', (.12, .015, .035), (s * 1.0, -4.262, 3.34), b=.002)
+            for i in range(4): q('chev', 'amber' if i % 2 == 0 else 'white', (.26, .012, .10), (s * (.13 + i * .27), -4.265, 1.21), b=0)
+        q('split', 'gap', (.026, .014, 2.30), (0, -4.258, 2.26), b=0); q('lintel', 'disc', (2.40, .03, .07), (0, -4.262, 3.42), b=.004); q('sill', 'disc', (2.42, .07, .11), (0, -4.275, 1.085), b=.008); [q('tl3', 'tail', (.11, .015, .03), (d, -4.283, 3.42), b=.002) for d in (-.2, 0, .2)]; q('under', 'disc', (2.1, .10, .14), (0, -4.18, .52), b=.02); q('np2', 'plate', (.42, .012, .11), (0, -4.30, .86), b=.003); q('dash', 'interior', (2.0, .5, .3), (0, 3.7, 1.55), b=.04); q('bk', 'interior', (2.0, .1, 1.2), (0, 2.6, 1.9), b=0)
         for s in both: q('flap', 'gap', (.5, .02, .42), (s * .93, -3.92, .52), b=0)
         for y in (3.32, 1.95, -2.05, -3.20): wh(y, 1.11 if y > 3 else 1.0)
         ex = (-.55, 3.35, 2.02)
@@ -864,8 +871,16 @@ if 'cockpit' in WANT or not WANT:
         k = .25 + .75 * min(1, max(0, d / 9)); at[i].color = [q * k for q in at[i].color[:3]] + [1]
     del c[2]['near']; bpy.ops.object.select_all(action='DESELECT'); [x.select_set(True) for x in c]; print('COCKPIT', *(len(x.data.polygons) for x in c))
     bpy.ops.export_scene.gltf(filepath=f'{OUT}/cockpit.glb', export_format='GLB', use_selection=True, export_yup=True, export_texcoords=False, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False)
+def grime(o):  # what a winter of motorways leaves on a lorry: spray sucked up its back doors, a dirty skirt, streaks run down from the roof rail
+    from mathutils import noise; me = o.data; c = me.color_attributes['Color'].data; seen = set(); n = lambda a, b: .5 + .5 * noise.noise((a, b, 3.7))
+    for p in me.polygons:
+        if me.materials[p.material_index].name not in ('white', 'paint', 'disc', 'plate', 'amber'): continue
+        for i in set(p.vertices) - seen:
+            seen.add(i); x, y, z = me.vertices[i].co
+            d = min(1, max(0, (3.25 - z) / 2.1)) ** .8 * (.42 + .8 * n(x * 2.6, z * .8)) + .34 * n(x * 8, z * .4) ** 2 if y < -4.2 else .75 * math.exp(-max(0, z - 1.05) / .42) * (.5 + n(y * 1.3, z)) + .42 * n(y * 4.2, z * .3) ** 2.5 + (.25 if z > 3.4 else 0)
+            d = min(.86, max(0, d)); k = c[i].color; c[i].color = [k[0] * (1 - d * .66), k[1] * (1 - d * .72), k[2] * (1 - d * .80), 1]
 for key in [k for k in ('truck', 'bus') if k in WANT or not WANT]:
-    reset(); b = big(key); print('CAR', key, sum(len(p.vertices) - 2 for p in b.data.polygons)); ao(b, 40, .6); bpy.ops.object.select_all(action='DESELECT'); b.select_set(True)
+    reset(); b = big(key); print('CAR', key, sum(len(p.vertices) - 2 for p in b.data.polygons)); ao(b, 40, .6); key == 'truck' and grime(b); bpy.ops.object.select_all(action='DESELECT'); b.select_set(True)
     bpy.ops.export_scene.gltf(filepath=f'{OUT}/{key}_lo.glb', export_format='GLB', use_selection=True, export_yup=True, export_texcoords=False, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False, export_extras=True)
 for key in [k for k in WANT if k in CARS] if WANT else CARS:
     for tag, level in ((('', 3),) if PREV else (('_lo', 2),) if CARS[key].get('plain') else (('', 4),)):  # everyday traffic is only ever built light
