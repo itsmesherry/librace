@@ -6,6 +6,7 @@ import { STEP, ROAD, WALL, rng, noise, fbm, smooth, clamp, lerp, sample } from '
 import { buildRing } from './circuit.js';
 import { BEAMS, BEAM, CARLIGHTS } from './shade.js';
 import { sward } from './grass.js';
+import { crowd, bystanders } from './people.js';
 
 const AZ = [.83, -.56]; // sun azimuth (x, z), shared by every stage so the fog glow can be a constant
 // Photographed skies (Poly Haven, CC0; see blender/scans.py). el = the real sun's height in degrees; the colours are measured from the photo, so fog, sea and far hills match it.
@@ -241,6 +242,7 @@ export const bc3 = async (f, w, H = w / 2) => { // GPU block compression with ev
   const q = new THREE.CompressedTexture(mips, w, H, THREE.RGBA_S3TC_DXT5_Format); q.minFilter = THREE.LinearMipmapLinearFilter; q.magFilter = THREE.LinearFilter; q.anisotropy = 4; q.needsUpdate = true; return q; };
 const frontT = await Promise.all([...['front0_a', 'front0_b', 'front1_a', 'front1_b'].map(f => bc3(f, 4096, 2048)), bc3('firs', 1024, 1024), bc3('oaks', 1024, 1024)]); for (const q of frontT) q.wrapS = q.wrapT = THREE.RepeatWrapping;
 const [placeT, PLACE] = await Promise.all([bc3('b_place', 4096, 4096), new GLTFLoader().loadAsync(new URL('../models/places.glb', import.meta.url).href).then(({ scene }) => Object.fromEntries(scene.children.map(o => { const g = o.geometry, h = { pier: -36, pylon: -30 }[o.name]; if (h) g.translate(0, h, 0); return [o.name, g]; })))]); placeT.colorSpace = THREE.SRGBColorSpace; // blender/places.py
+export const FOLK = await Promise.all([bc3('people_c', 2048, 1024), bc3('people_n', 2048, 1024)]); FOLK[0].colorSpace = THREE.SRGBColorSpace; // blender/people.py
 { // the sea gallery: its stone parts get the terraces' masonry, the beams and slab get plain concrete; the back of it is darkest
   const g = PLACE.gal, P = g.attributes.position, N = g.attributes.normal, ix = g.index, nf = ix ? ix.count / 3 : P.count / 3, uv = new Float32Array(P.count * 2), k = new Float32Array(P.count), l = new Float32Array(P.count * 2);
   for (let f = 0; f < nf; f++) { const v = [0, 1, 2].map(q => ix ? ix.getX(f * 3 + q) : f * 3 + q), y = v.map(q => P.getY(q)), x = v.map(q => P.getX(q)), stone = Math.min(...x.map(Math.abs)) > 10.2 && Math.max(...x) - Math.min(...x) < 5 && !(Math.min(...y) > 3.85 && Math.max(...y) < 4.25) && !(Math.min(...y) > 6.5 && Math.max(...x.map(Math.abs)) < 11.6);
@@ -962,6 +964,8 @@ export function buildWorld(st, p, oneWay, mood = 0) {
     turf = sward({ p, n, step: STEP, cols: COL, look: verge, uni: { uCl: CLOUD.tex, uCk: CLOUD.k, uT: WIND }, from: i => tun[i] || drop[i] > .1 ? 99 : ROAD,
       at: (i, s, j) => { const q = s > 0 ? 1 : 0, { pos, nor, col, lit } = V[q], e = i * m + j, a = e * 3, k = LAND * .93 * (1 - .35 * lit[e * 2 + 1]); return [pos[a], pos[a + 1], pos[a + 2], pos[a + 1] < 4.5 || j > 1 && nor[a + 1] < .8 || j > 2 && walls[q][Math.min(chunks.length - 1, i / CH | 0)] ? 0 : 1, col[a] * k, col[a + 1] * k, col[a + 2] * k, lit[e * 2]]; } });
     turf.trash.forEach(own); root.add(turf.root); }
+  if (!T.snow) { const by = new Map(); for (const q of crowd({ p, STEP, start: 110, city, wet: !!T.rain, rng: rng(st.seed * 7 + 3), ground, spots: timber ? [AT(2130)[0] * STEP] : [], free: i => !tun[i | 0] && drop[i | 0] < .1 })) { const c = clamp(q.row / CH | 0, 0, chunks.length - 1); by.has(c) ? by.get(c).push(q) : by.set(c, [q]); }
+    for (const [c, l] of by) { const o = bystanders(FOLK, l, { wind: WIND, sunAt: q => 1 - roadDark[q.row | 0][0], lampAt: q => lamps.reduce((a, l) => a + 1 / (1 + ((l.x - q.x) ** 2 + (l.z - q.z) ** 2) / 43) ** 2, 0) * 1.6 + (city && T.night ? .22 : 0), night: T.night }); own(o.geometry); own(o.material); own(o.customDepthMaterial); chunks[c].add(o); (chunks[c].userData.near ||= []).push(o); o.userData.till = 430; } }
   return {
     root, T, sun, dome, far: far?.ready, ground, mesa, lamps: nearest(lamps, 1600), tunnelAt: s => tun[clamp(Math.round(s / STEP), 0, n - 1)],
     update(t, cam, s, dt, back) { nowS = s; WIND.value = t; if (solid.length && Math.abs(s - solidS) > 2) handOut(solidS = s, cam); if (rain) rain.userData.follow(t, cam, dt); for (const [o, k, w] of spin) o.rotation[k] += w * dt; dome.position.copy(cam); dome.material.uniforms.t.value = t; if (root.userData.flat) { root.userData.flat.position.x = cam.x; root.userData.flat.position.z = cam.z; } if (sea) { sea.position.set(cam.x, 0, cam.z); sea.material.uniforms.t.value = t; } const far = T.mist ? 420 : timber ? 800 : city ? 1300 : 2300; for (const g of chunks) { const d = (g.userData.s - s) * (back ? -1 : 1); g.visible = d > -420 && d < far; if (g.visible && g.userData.lod) for (const [im, a, b] of g.userData.lod) im.geometry = Math.abs(d) < 220 ? a : b; if (g.visible && g.userData.near) for (const im of g.userData.near) im.visible = Math.abs(d) < im.userData.till; } const k = CLOUD.k.value; k.x = t * .0022; k.y = t * .0011; },
