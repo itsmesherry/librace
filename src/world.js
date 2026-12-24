@@ -50,7 +50,7 @@ export const MOODS = {
     { name: 'Alpenglow', wood: 0, photo: ['qwantani_dusk_2', .15, [1.12, .96, .95]], elev: .17, sun: 0xffa590, sunI: 4.6, hemi: [0xb4bce4, 0x68646e, 2.1], fog: 0xc79aa6, fogD: .0005, top: 0x27407f, mid: 0xb07f9e, glow: 0xff9a5e, cloud: .5, haze: .4, rays: .9, exposure: 1.2, green: [.45, 1.1, 1.5] },
     { name: 'Starlight', ...NIGHT, hemi: [0x5a70a8, 0x343840, 1.35], fog: 0x121b2e, fogD: .0007, cloud: .2, haze: .3 },
     { name: 'Rain forest', mist: 1, photo: ['overcast_soil', .62, [.88, 1, 1.03]], elev: .6, sun: 0xdfe6e4, sunI: 1.1, hemi: [0xb4c0c0, 0x4c5244, 2.2], fog: 0x8c9896, fogD: .0052, top: 0x7c8886, mid: 0x98a4a2, glow: 0xb0bab8, cloud: 1.2, haze: 5, rays: 0, wet: 1, rain: 1, grip: .9, env: .9 }],
-  city: [{ name: 'Midnight rain' },
+  city: [{ name: 'Midnight rain', photo: ['mud_road', .030, [1.34, .92, .64]], fog: 0x231d1b }, // low cloud over a city glows with the light of its streets
     { name: 'Clear night', wet: 0, rain: 0, grip: 1, fog: 0x12151d, fogD: .0009, cloud: .1, haze: .35, env: 1.3 },
     { name: 'Blue hour', photo: ['industrial_sunset', .1, [.9, .85, 1.25]], wet: .6, rain: 0, grip: .97, sun: 0xb8b4e8, sunI: .9, hemi: [0x7c8cd0, 0x5a4454, 2], fog: 0x39406c, fogD: .0009, top: 0x131f4c, mid: 0x4a4f86, glow: 0xd07a78, cloud: .5, env: 1.3, exposure: 1.1 },
     { name: 'Grey dawn', photo: ['mud_road', .44], night: false, wet: 1, rain: 1, grip: .92, elev: .4, sun: 0xe2dccf, sunI: 1.5, hemi: [0xa4b0be, 0x5c5a5a, 2.3], fog: 0x8c97a2, fogD: .0014, top: 0x54636f, mid: 0x8594a0, glow: 0xc8b49c, cloud: 1.1, haze: .75, env: 1.25, exposure: 1.28 }],
@@ -149,8 +149,7 @@ export function sky(T, sun) {
         c*=1.+vec3(.55,.3,.08)*pow(az2,6.)*smoothstep(.35,-.02,y);
         c+=glow*(pow(sd,8.)*.35+pow(sd,90.)*.9);
         if(y>.01){ vec2 q=v.xz/(y+.13)*1.1; float f=fb(q+t*.004), e=fb(q+sun.xz*.12+t*.004); float m=smoothstep(.5-cl*.12,.78,f)*smoothstep(.01,.16,y); vec3 cc=mix(hor*1.25+glow*(.25+pow(sd,3.)*.9), mid*.55, clamp((e-.38)*2.3,0.,1.)); c=mix(c,cc,m*.88); }
-        c+=night*smoothstep(.9975,1.,h(floor(v.xy*330.)+floor(v.z*330.)*vec2(17.3,41.7)))*smoothstep(.1,.5,y)*.7;
-        c+=(night>.5?vec3(1.6,1.8,2.3):vec3(9.,7.,4.5))*smoothstep(.99965,.9998,sd);
+        ${T.rain && !T.snow ? '' : 'c+=night*smoothstep(.9975,1.,h(floor(v.xy*330.)+floor(v.z*330.)*vec2(17.3,41.7)))*smoothstep(.1,.5,y)*.7; c+=(night>.5?vec3(1.6,1.8,2.3):vec3(9.,7.,4.5))*smoothstep(.99965,.9998,sd);'} // rain cloud hides the moon, the sun and the stars
         ${stormy(T) ? 'c+=strike(v,c+.05);' : ''} gl_FragColor=vec4(c,1.); }`,
   }));
 }
