@@ -58,7 +58,7 @@ const opt = Object.assign({ traffic: 0, level: 1, assist: 0, brake: 0, kind: 0 }
 let rule; const quick = () => { const type = ['race', 'trial', 'knockout', 'style', 'hunt', 'speed'][opt.kind] || 'race'; return { type, st: stI, mood: moodI, level: opt.level, traffic: STAGES[stI].points || type === 'trial' || type === 'speed' ? 2 : type === 'style' && opt.traffic === 2 ? 0 : opt.traffic, n: ['race', 'knockout', 'hunt'].includes(type) ? 5 : 0 }; }, oneWay = () => rule.traffic !== 1;
 // ---- state ----
 let stI = STAGES[store.st] ? store.st : 0, moodI = store.mood ?? 0, carI = CARS[store.car] ? store.car : 0, paint = store.paint ?? CARS[carI].color, rivals = [], nos = .5, burn = 0, mode = 'menu', world, path, buzz = 0, me, traffic = [], all = [];
-let time = 0, clock = 0, count = 0, view = store.view || 0, shake = 0, tunnelMix = 0, endCam = 0, storm = { t: 0, next: 5, at: -9, km: 1, boom: 0 }, muted = false, look = 0, wrong = 0;
+let time = 0, clock = 0, count = 0, view = store.view || 0, shake = 0, tunnelMix = 0, endCam = 0, storm = { t: 0, next: 5, at: -9, km: 1, boom: 0, twice: .1, show: 0 }, muted = false, look = 0, wrong = 0;
 const camP = new THREE.Vector3(), tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), Q = {}, keys = {};
 const camR = { x: 0, v: 0 }, camA = { x: 0, v: 0 }, camF = { x: 58, v: 0 }; let hitT = -9, held = 0, airT = 0, placeWas = -1, slo = 1, finC = null, camH = 0, tow = 0, launch = 0, press = 9, out = 0, chain = { p: 0, m: 1, t: 0 }, score = 0, gate = 0, gates = [], lapT = 0, laps = [], rec, ghost = null, reel = tape(), play = null, ending = null, away = false, orbitA = 0, photo = null, dmg = 0, headK = 1;
 const moods = i => MOODS[STAGES[i].look || STAGES[i].id];
