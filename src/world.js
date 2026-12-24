@@ -54,7 +54,7 @@ export const MOODS = {
     { name: 'Blue hour', photo: ['industrial_sunset', .1, [.9, .85, 1.25]], wet: .6, rain: 0, grip: .97, sun: 0xb8b4e8, sunI: .9, hemi: [0x7c8cd0, 0x5a4454, 2], fog: 0x39406c, fogD: .0009, top: 0x131f4c, mid: 0x4a4f86, glow: 0xd07a78, cloud: .5, env: 1.3, exposure: 1.1 },
     { name: 'Grey dawn', photo: ['mud_road', .3], night: false, wet: 1, rain: 1, grip: .92, elev: .4, sun: 0xe2dccf, sunI: 1.5, hemi: [0xa4b0be, 0x5c5a5a, 2.1], fog: 0x8c97a2, fogD: .0014, top: 0x54636f, mid: 0x8594a0, glow: 0xc8b49c, cloud: 1.1, haze: .75, env: .9, exposure: .95 }],
   ring: [{ name: 'Clear day' },
-    { name: 'Golden evening', photo: ['belfast_sunset', .4, [1.05, 1, .92]], elev: .24, sun: 0xffb673, sunI: 4.6, hemi: [0xd8c4cf, 0x806c54, 1.5], fog: 0xe0a184, fogD: .00055, cloud: .5, haze: .6, rays: 1, env: .95, exposure: .9 },
+    { name: 'Golden evening', photo: ['belfast_sunset', .3, [1.05, 1, .94]], elev: .24, sun: 0xffb673, sunI: 4.6, hemi: [0xd8c4cf, 0x806c54, 1.5], fog: 0xc98f78, fogD: .0004, cloud: .5, haze: .45, rays: .5, env: .85, exposure: .86 },
     { name: 'Floodlights', ...NIGHT, high: 1, sun: 0xe6eeff, sunI: 3, hemi: [0x66708c, 0x303236, 1.1], fog: 0x10172a, fogD: .0007, cloud: .3 },
     { name: 'Heavy rain', photo: ['overcast_soil', .16, [.92, 1, 1.08]], elev: .5, sun: 0xcad6e0, sunI: 1, hemi: [0xa9b6c2, 0x5a564a, 2.2], fog: 0x77848e, fogD: .0015, cloud: 1.3, haze: .75, rays: 0, wet: 1, rain: 1, grip: .9, env: .9, exposure: 1.5 }],
   mesa: [{ name: 'High sun' },
