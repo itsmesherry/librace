@@ -19,6 +19,8 @@ An open-road arcade racer for the Mac, in the spirit of the late-90s classics. E
 - **Rivals who drive:** they pick a racing line, brake for corners, cover a pass, use your slipstream and make mistakes. A leader far ahead eases off slightly until the last stretch, and nobody gets extra speed to catch you beyond one percent.
 - **Five cars,** each with upgrades and paint.
 - **A ghost of your best run** that repeats all of it: slides, nitro, braking, jumps and crashes.
+- **Replays filmed like television:** long lenses at the trackside, a camera by the front wheel, slow motion for jumps, slides and the finish. Pause anywhere for photo mode.
+- **Light that behaves:** wet roads and flooded salt mirror what is around them, every car's shadow is worked out live from its own shape, and headlights, brake lights and street lamps light the road.
 
 ## Play
 
@@ -63,9 +65,11 @@ Plain JavaScript modules, [three.js](https://threejs.org) and [Electron](https:/
 | `src/cars.js`, `src/post.js` | Car paint, glass and interiors; motion blur, bloom and grading |
 | `src/audio.js` | Engines, tyres and music, all synthesised live |
 | `src/menu.js`, `src/hud.js` | Menus and race display |
+| `src/replay.js` | The race on tape, and the director who films it |
+| `src/garage.js`, `src/shade.js`, `src/smoke.js` | The underground garage; shadows and light under the cars; tyre smoke |
 | `src/game.js` | Ties it together, frame by frame |
 
-`npm test` checks the physics, career, ghost and rivals by simulating races, and needs no install.
+`npm test` checks the physics, career, ghost, replays and rivals by simulating races, and needs no install.
 
 ### The art
 
