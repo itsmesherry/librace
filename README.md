@@ -20,7 +20,8 @@ An open-road arcade racer for the Mac, in the spirit of the late-90s classics. E
 - **Five cars,** each with upgrades and paint.
 - **A ghost of your best run** that repeats all of it: slides, nitro, braking, jumps and crashes.
 - **Replays filmed like television:** long lenses at the trackside, a camera by the front wheel, slow motion for jumps, slides and the finish. Pause anywhere for photo mode.
-- **Land that looks lived in:** mountains carved by simulated rivers, snow only where it could lie, forest only where it could grow, and real blades of grass at the roadside that lean as you pass.
+- **Land that looks lived in:** mountains and desert mesas carved by simulated rivers, snow only on the ledges where it could lie, forest only where it could grow, and real blades of grass at the roadside that lean as you pass.
+- **Places with people in them:** crowds at the start and finish, families behind the rail, umbrellas when it rains, and a downtown with parked cars, street trees and shops you can read the names of.
 - **Light that behaves:** wet roads and flooded salt mirror what is around them, every car's shadow is worked out live from its own shape, and headlights, brake lights and street lamps light the road.
 
 ## Play
@@ -62,7 +63,8 @@ Plain JavaScript modules, [three.js](https://threejs.org) and [Electron](https:/
 | `src/rivals.js` | Racing line and rival drivers |
 | `src/career.js` | Events, prizes, medals, upgrades |
 | `src/ghost.js` | Recording and replaying your best run |
-| `src/world.js`, `src/circuit.js`, `src/grass.js` | Scenery, light and weather; the blades of grass by the road, planted by the graphics card |
+| `src/world.js`, `src/circuit.js` | Scenery, light and weather |
+| `src/grass.js`, `src/people.js` | The blades of grass by the road, planted by the graphics card; the people who came to watch |
 | `src/cars.js`, `src/post.js` | Car paint, glass and interiors; motion blur, bloom and grading |
 | `src/audio.js` | Engines, tyres and music, all synthesised live |
 | `src/menu.js`, `src/hud.js` | Menus and race display |
@@ -74,7 +76,7 @@ Plain JavaScript modules, [three.js](https://threejs.org) and [Electron](https:/
 
 ### The art
 
-The cars, buildings and cliffs are Python scripts in `blender/`, baked with Blender 5 into `models/`. The mountains are carved by `blender/ranges.c`, which rains on them until rivers have cut their valleys. The results are committed, so you only need Blender or a C compiler to change them. The opening lines of each file say how to run it.
+The cars, buildings and cliffs are Python scripts in `blender/`, baked with Blender 5 into `models/`. The mountains are carved by `blender/ranges.c`, which rains on them until rivers have cut their valleys, and the onlookers are sculpted from formulas by `blender/people.c`. The results are committed, so you only need Blender or a C compiler to change them. The opening lines of each file say how to run it.
 
 ## History
 
