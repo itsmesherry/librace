@@ -36,7 +36,7 @@ sunL.castShadow = true; sunL.shadow.mapSize.set(2048, 2048); Object.assign(sunL.
 const head = new THREE.SpotLight(0xfff0d0, 0, 130, .5, .6, 1.2); scene.add(head, head.target);
 const post = makePost(R);
 let budget = 2.25e6, road = ''; // pixels drawn; an M1 Air holds 60 with this
-const fit = () => road + set.quality, cap = (k = store.fit?.[fit()] ?? 1) => Math.min(devicePixelRatio, set.quality > 1 ? 2 : 1.5, Math.sqrt(budget * k * [.7, 1, 1.45][set.quality] / (innerWidth * innerHeight))); let ratio = cap(); // fit: the share of the budget this Mac kept up with on that road last time
+const fit = () => road + set.quality, cap = (k = store.fit?.[fit()] ?? .84) => Math.min(devicePixelRatio, set.quality > 1 ? 2 : 1.5, Math.sqrt(budget * k * [.7, 1, 1.45][set.quality] / (innerWidth * innerHeight))); let ratio = cap(); // fit: the share of the budget this Mac kept up with on that road last time; a road never driven starts a little soft, not stuttering
 function resize() { R.setPixelRatio(Math.min(devicePixelRatio, 1.78)); /* the last pass runs at screen resolution, the scene at 'ratio' */ R.setSize(innerWidth, innerHeight, false); post.setSize(innerWidth * ratio | 0, innerHeight * ratio | 0); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
 addEventListener('resize', () => { ratio = cap(); resize(); }); resize();
 const mirrorRT = new THREE.WebGLRenderTarget(512, 144, { type: THREE.HalfFloatType }), mirrorCam = new THREE.PerspectiveCamera(17, 512 / 144, .5, 900);
@@ -144,7 +144,7 @@ function readInput(dt) {
 }
 
 // ---- race ----
-function start() { if (!rule.id) { rule = quick(); store.st = stI; store.mood = moodI; } store.car = carI; store.paint = paint; loadStage(rule.st, rule.mood); if (store.fit?.[fit()]) store.fit[fit()] = Math.min(1, store.fit[fit()] * 1.03); save(); /* each race tries a little more again */ mode = 'count'; UI.show(null); show('hud', 1); setup(); document.activeElement?.blur(); }
+function start() { if (!rule.id) { rule = quick(); store.st = stI; store.mood = moodI; } store.car = carI; store.paint = paint; loadStage(rule.st, rule.mood); (store.fit ||= {})[fit()] = Math.min(1, (store.fit[fit()] ?? .84) * 1.03); save(); /* each race tries a little more again */ mode = 'count'; UI.show(null); show('hud', 1); setup(); document.activeElement?.blur(); }
 function drive1(ev) { rule = ev || quick(); if (ev?.type === 'cup') { if (career.cup?.id !== ev.id) career.cup = K.cupStart(ev); const [st, mood] = K.EVENTS.find(e => e.id === ev.id).rounds[career.cup.round]; rule = { ...ev, st, mood }; } $('load').innerHTML = UI.plate(rule); $('load').style.opacity = 1; setTimeout(() => { start(); count = 4.1; if (ev?.goal && !career.goals[ev.id]) { feed('Bonus: ' + K.goalText(ev).toLowerCase(), 4); } let n = 4; const lift = () => n-- ? requestAnimationFrame(lift) : $('load').style.opacity = 0; lift(); /* first frames compile and upload behind the curtain */ }, 80); }
 function toMenu(scr) { mode = 'menu'; photo = null; show('hud', 0); rule = { ...quick(), type: 'race' }; setup(); UI.show(typeof scr === 'string' ? scr : 'home'); }
 let was; function pause() { if (mode === 'race' || mode === 'count') { was = mode; mode = 'pause'; UI.show('pause'); } else if (mode === 'pause') { if (photo) return snapEnd(); mode = was; UI.show(null); document.activeElement?.blur(); } }
