@@ -1,27 +1,39 @@
-# COASTBREAKER
+# LIBRACE
 
-An open-road arcade racer for the Mac, in the spirit of the late-90s classics. Every car, road, driver and song in it is original.
+![LIBRACE, an open-road arcade racing game for Mac](docs/banner.jpg)
 
-![The grid at Meridian Ring](docs/ring.jpg)
+**An open-road arcade racing game for Mac, in the spirit of the late-90s classics.** Drive 13 lifelike places, from a snowbound alpine pass to a city in the rain, against rivals who choose their own lines. It is written in JavaScript with [three.js](https://threejs.org), WebGL and [Electron](https://www.electronjs.org), with no game engine, and every car, road and song in it is original.
+
+[Features](#features) · [Play](#play) · [Controls](#controls) · [How it works](#how-it-works) · [Contributing](CONTRIBUTING.md) · [Credits](CREDITS.md)
+
+![Racing on the salt flats, over the city bridge at night, round a bend in the snow and over a jump in the redwoods](docs/clip.webp)
+
+## Features
+
+### Racing
+
+- **A career** of 11 chapters and 61 events: races, knockouts, duels, time trials, style runs, hunts, speed gates and points cups.
+- **Rivals who drive.** They follow a racing line, brake for corners, cover your passes, use your slipstream and make mistakes.
+- **Five original cars,** each with its own handling, upgrades and paint.
+- **Rewind.** Hold a key to undo a mistake, three times a race.
+- **A ghost of your best run** that repeats all of it: slides, nitro, braking, jumps and crashes.
+- **Replays filmed like television,** with trackside cameras, slow motion and a photo mode.
+
+### The world
+
+- **13 places, each also driven in reverse:** coast, alpine pass, wet city, desert, redwood forest, salt flats, viaducts, sea cliffs and a stadium circuit, most in several kinds of light and weather.
+- **Light that behaves.** Wet roads mirror what is around them, shadows come from each car's real shape, and headlights, brake lights and street lamps light the road.
+- **Land shaped by nature.** Simulated rivers carve the mountains, snow lies only where it could settle, and the grass leans as you pass.
+- **People.** Crowds at the start and finish, umbrellas in the rain, and a downtown with shops, street trees and trains overhead.
+- **A driver's seat** with working dials, a live map and a wiper that clears the rain.
+- **Sound made as you play:** the engines, tyres and music are all synthesised live.
 
 | | |
 |---|---|
-| ![Kestrel Pass in snow](docs/snow.jpg) | ![The Corniche](docs/corniche.jpg) |
+| ![Kestrel Pass in snow](docs/snow.jpg) | ![The Corniche in the afternoon](docs/corniche.jpg) |
 | ![Harbor Loop at the blue hour](docs/city.jpg) | ![Redstone Mesa](docs/mesa.jpg) |
-| ![Timberline](docs/timber.jpg) | ![Main menu](docs/home.jpg) |
-
-## What's in it
-
-- **13 places, each also driven in reverse:** coast, alpine pass, wet city, desert, redwood forest, salt flats, viaducts, sea cliffs and a stadium circuit, most in several kinds of light and weather.
-- **A career of 11 chapters and 61 events:** races, knockouts, duels, time trials, style runs, hunts, speed gates and points cups.
-- **Rivals who drive:** they pick a racing line, brake for corners, cover a pass, use your slipstream and make mistakes. A leader far ahead eases off slightly until the last stretch, and nobody gets extra speed to catch you beyond one percent.
-- **Five cars,** each with upgrades and paint. Drive from behind, from the bonnet, or from the driver's seat, with working dials and a wiper that clears the rain off the glass.
-- **Rewind:** hold a key and the last seconds run backwards, so one mistake does not end a race. Three each time, never in a time trial.
-- **A ghost of your best run** that repeats all of it: slides, nitro, braking, jumps and crashes.
-- **Replays filmed like television:** long lenses at the trackside, a camera by the front wheel, slow motion for jumps, slides and the finish. Pause anywhere for photo mode.
-- **Land that looks lived in:** mountains and desert mesas carved by simulated rivers, snow only on the ledges where it could lie, forest only where it could grow, sand and salt that blow across the road, and real blades of grass at the roadside that lean as you pass.
-- **Places with people in them:** crowds at the start and finish, families behind the rail, umbrellas when it rains, and a downtown with parked cars, street trees, shops you can read the names of and trains overhead, where a suspension bridge crosses a river that mirrors the skyline.
-- **Light that behaves:** wet roads and flooded salt mirror what is around them, every car's shadow is worked out live from its own shape, and headlights, brake lights and street lamps light the road.
+| ![Timberline](docs/timber.jpg) | ![The grid at Meridian Ring](docs/ring.jpg) |
+| ![The garage and main menu](docs/home.jpg) | ![The city at night from the driver's seat](docs/seat.jpg) |
 
 ## Play
 
@@ -34,7 +46,9 @@ npm install
 npm start
 ```
 
-`npm run build` makes a standalone app in `dist/`, and `npm run install-app` also puts it in Applications. It is tuned to hold 60 frames a second full screen on an M1 MacBook Air, and lowers its own resolution a little if a scene gets heavy.
+`npm run install-app` builds a standalone app and puts it in your Applications folder. The game is tuned to hold 60 frames a second, full screen, on an M1 MacBook Air, and lowers its own resolution a little when a scene gets heavy.
+
+## Controls
 
 | | Keyboard | Gamepad |
 |---|---|---|
@@ -42,46 +56,33 @@ npm start
 | Steer | ← → or A D | Left stick |
 | Nitro | Shift | X |
 | Handbrake | Space | A |
-| Camera | C | Y |
+| Change camera | C | Y |
 | Look back | B | B |
+| Rewind | Hold Z | Hold D-pad left |
 | Horn | H | LS |
-| Rewind (three a race) | Z, held | D-pad left, held |
 | Back on the road | R | View |
 | Manual gears, then down and up | T, then Q E | LB RB |
 | Music | M | |
 | Pause | Esc | Menu |
 
-Traffic can be one-way, two-way or off. Automatic braking help exists, and is off unless you turn it on.
+Traffic can be one-way, two-way or off, and there is optional help with braking.
 
 ## How it works
 
-Plain JavaScript modules, [three.js](https://threejs.org) and [Electron](https://www.electronjs.org). There is no bundler and no game engine.
+There is no bundler and no build step: the game is plain JavaScript modules that Electron loads as they are.
 
-| File | Job |
-|---|---|
-| `src/sim.js` | Roads and driving physics, with no graphics, so tests can run it |
-| `src/rivals.js` | Racing line and rival drivers |
-| `src/career.js` | Events, prizes, medals, upgrades |
-| `src/ghost.js` | Recording and replaying your best run |
-| `src/world.js`, `src/circuit.js` | Scenery, light and weather |
-| `src/grass.js`, `src/people.js` | The blades of grass by the road, planted by the graphics card; the people who came to watch |
-| `src/cars.js`, `src/post.js` | Car paint, glass and interiors; motion blur, bloom and grading |
-| `src/audio.js` | Engines, tyres and music, all synthesised live |
-| `src/menu.js`, `src/hud.js` | Menus and race display |
-| `src/replay.js`, `src/rewind.js` | The race on tape, and the director who films it; running the last seconds backwards |
-| `src/garage.js`, `src/shade.js`, `src/smoke.js` | The underground garage; shadows and light under the cars; tyre smoke |
-| `src/game.js` | Ties it together, frame by frame |
+- **The physics know nothing about graphics,** so the tests can race simulated drivers from the command line.
+- **The art is code.** Python scripts model the cars, buildings and cliffs in Blender. A small C program makes the mountains by raining on them until rivers have cut their valleys.
+- **The smoke is a film** of a real fluid simulation, relit live by the sun, the street lamps and the headlights around it.
+- **The garage is lit by path tracing** in Blender, then baked, while the car in it is lit live.
+- **The music and engines** are Web Audio, played note by note.
 
-`npm test` checks the physics, career, ghost, replays and rivals by simulating races, and needs no install.
+[CONTRIBUTING.md](CONTRIBUTING.md) has a map of the code and explains how to change the art.
 
-### The art
+## Contributing
 
-The cars, buildings and cliffs are Python scripts in `blender/`, baked with Blender 5 into `models/`. The mountains are carved by `blender/ranges.c`, which rains on them until rivers have cut their valleys, and the onlookers are sculpted from formulas by `blender/people.c`. The results are committed, so you only need Blender or a C compiler to change them. The opening lines of each file say how to run it.
-
-## History
-
-The first 28 commits were imported from saved versions of the game, dated when each was saved. The baked art was added at the end of that import, so those older commits show how the code grew but will not run by themselves.
+Bug reports, playtesting notes and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits
 
-Photo scans and skies are CC0 from [Poly Haven](https://polyhaven.com). The full list is in [CREDITS.md](CREDITS.md).
+The photo scans and skies are from [Poly Haven](https://polyhaven.com), released under CC0. The full list is in [CREDITS.md](CREDITS.md).
