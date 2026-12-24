@@ -6,7 +6,7 @@
 
 [Features](#features) · [Play](#play) · [Controls](#controls) · [How it works](#how-it-works) · [Contributing](CONTRIBUTING.md) · [Credits](CREDITS.md)
 
-![Racing on the salt flats, over the city bridge at night, round a bend in the snow and over a jump in the redwoods](docs/clip.webp)
+<img src="docs/clip.webp" width="100%" alt="Racing on the salt flats, over the city bridge at night, round a bend in the snow and over a jump in the redwoods">
 
 ## Features
 
@@ -28,9 +28,8 @@
 - **A driver's seat** with working dials, a live map and a wiper that clears the rain.
 - **Sound made as you play:** the engines, tyres and music are all synthesised live.
 
-| | |
-|---|---|
 | ![Kestrel Pass in snow](docs/snow.jpg) | ![The Corniche in the afternoon](docs/corniche.jpg) |
+|---|---|
 | ![Harbor Loop at the blue hour](docs/city.jpg) | ![Redstone Mesa](docs/mesa.jpg) |
 | ![Timberline](docs/timber.jpg) | ![The grid at Meridian Ring](docs/ring.jpg) |
 | ![The garage and main menu](docs/home.jpg) | ![The city at night from the driver's seat](docs/seat.jpg) |
@@ -73,7 +72,7 @@ There is no bundler and no build step: the game is plain JavaScript modules that
 
 - **The physics know nothing about graphics,** so the tests can race simulated drivers from the command line.
 - **The art is code.** Python scripts model the cars, buildings and cliffs in Blender. A small C program makes the mountains by raining on them until rivers have cut their valleys.
-- **The smoke is a film** of a real fluid simulation, relit live by the sun, the street lamps and the headlights around it.
+- **The smoke is a film** of a real fluid simulation, relit live by the sun, street lamps and headlights.
 - **The garage is lit by path tracing** in Blender, then baked, while the car in it is lit live.
 - **The music and engines** are Web Audio, played note by note.
 
