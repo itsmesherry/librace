@@ -2,6 +2,7 @@
 // The stock EffectComposer chain cost 3-4 full-res passes on 64-bit targets; this uses 32-bit HDR and one.
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { MIRROR } from './world.js';
 const HDR = { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, depthBuffer: false };
 const vert = 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }', L = 5;
 const pass = (uniforms, frag, o = {}) => new FullScreenQuad(new THREE.ShaderMaterial({ uniforms, vertexShader: vert, fragmentShader: 'varying vec2 u; ' + frag, depthTest: false, depthWrite: false, toneMapped: false, ...o }));
@@ -16,6 +17,8 @@ export function makePost(R) {
     void main(){ float D=far(u), C=abs(coc(D)), w=1., n=0.; vec3 a=min(texture2D(t,u).rgb,vec3(16.)); for(int i=0;i<32;i++){ float r=sqrt((float(i)+.5)/32.), h=float(i)*2.39996; vec2 q=u+vec2(cos(h),sin(h))*r*rad; float d=far(q), c=coc(d), s=d>D+.3?min(abs(c),C):abs(c), m=smoothstep(r-.12,r+.12,s); a+=min(texture2D(t,q).rgb,vec3(16.))*m; w+=m; n+=m*step(c,0.)*step(d,D-.3); } gl_FragColor=vec4(a/w,max(C,min(1.,n/14.))); }`);
   const U = { ...lensU, dof: { value: half.texture }, t: { value: rt.texture }, b: { value: mip[0].texture }, bloom: { value: .1 }, sp: { value: 0 }, sun: { value: new THREE.Vector3() }, rays: { value: 0 }, nos: { value: 0 }, seed: { value: 0 }, tint: { value: new THREE.Vector3(1, 1, 1) }, film: { value: new THREE.Vector4(.45, .45, 1.12, 0) }, px: { value: new THREE.Vector2() }, leaf: { value: 0 }, inv: { value: new THREE.Matrix4() }, eye: { value: new THREE.Vector3() }, vp: { value: new THREE.Vector2(.5, .5) }, cars: { value: Array.from({ length: N }, () => new THREE.Vector4()) }, size: { value: Array.from({ length: N }, () => new THREE.Vector3()) }, turn: { value: Array.from({ length: N }, () => new THREE.Vector2()) }, up: { value: Array.from({ length: N }, () => new THREE.Vector3(0, 1, 0)) }, shut: { value: 0 }, was: { value: new THREE.Matrix4() }, vel: { value: Array.from({ length: N }, () => new THREE.Vector3()) } }; // shut: how much of the last frame's movement the shutter catches; was: the view a frame ago; vel: how far each car moved since // size: half width, half length, how much of the blur it takes
   const SOFT = 'vec3 soft(vec3 a, vec2 u){ vec4 q=texture2D(dof,u); return mix(a,q.rgb,smoothstep(.04,.30,max(abs(coc(far(u))),q.a*step(.35,q.a)))); }';
+  // The last picture and how far everything in it was, small: what a wet road mirrors.
+  const last = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), keep = pass({ ...lensU, t: { value: rt.texture }, px: { value: new THREE.Vector2() } }, `uniform sampler2D t; uniform vec2 px; ${COC} void main(){ gl_FragColor=vec4(min((texture2D(t,u+px).rgb+texture2D(t,u-px).rgb+texture2D(t,u+px*vec2(1.,-1.)).rgb+texture2D(t,u-px*vec2(1.,-1.)).rgb)*.25,vec3(40.)),far(u)); }`); MIRROR.last.value = last.texture;
   // Movement, at the scene's own size: what each point crosses while the shutter is open.
   const moved = new THREE.WebGLRenderTarget(4, 4, HDR), move = pass({ ...U, t: { value: rt.texture } }, `uniform sampler2D t,dof; ${COC} uniform highp mat4 inv,was; uniform highp vec3 eye; uniform highp vec4 cars[6]; uniform vec3 size[6], up[6], vel[6]; uniform vec2 turn[6], vp, px; uniform float shut,sp,seed; ${SOFT}
     vec3 shot(vec2 q){ vec3 a=texture2D(t,q).rgb; return lens.y>0.?soft(a,q):a; } // out of focus and moving at once
@@ -43,10 +46,10 @@ export function makePost(R) {
       #include <colorspace_fragment>
     }`, { toneMapped: true });
   return {
-    U, rt, N,
-    setSize(w, h) { rt.setSize(w, h); moved.setSize(w, h); glow.setSize(w >> 2, h >> 2); half.setSize(w >> 1, h >> 1); bokeh.material.uniforms.rad.value.set(.0125 * h / w, .0125); U.px.value.set(1 / w, 1 / h); mip.forEach((m, i) => m.setSize(Math.max(2, w >> i + 2), Math.max(2, h >> i + 2))); },
+    U, rt, N, wet: false,
+    setSize(w, h) { rt.setSize(w, h); moved.setSize(w, h); glow.setSize(w >> 2, h >> 2); half.setSize(w >> 1, h >> 1); last.setSize(w * .4 | 0, h * .4 | 0); keep.material.uniforms.px.value.set(.6 / w, .6 / h); bokeh.material.uniforms.rad.value.set(.0125 * h / w, .0125); U.px.value.set(1 / w, 1 / h); mip.forEach((m, i) => m.setSize(Math.max(2, w >> i + 2), Math.max(2, h >> i + 2))); },
     render(scene, cam) {
-      R.setRenderTarget(rt); R.render(scene, cam); const auto = R.autoClear; R.autoClear = false; if (this.tv?.seen) { this.tv.seen = 0; const m = down.material.uniforms; m.t.value = rt.texture; m.px.value.set(1 / rt.width, 1 / rt.height); m.th.value = 0; R.setRenderTarget(this.tv); down.render(R); } // for the circuit's big screens if (U.lens.value.y) { U.clip.value.set(cam.near, cam.far); R.setRenderTarget(half); bokeh.render(R); }
+      MIRROR.seen.value = +this.wet; R.setRenderTarget(rt); R.render(scene, cam); MIRROR.seen.value = 0; const auto = R.autoClear; R.autoClear = false; if (this.wet) { U.clip.value.set(cam.near, cam.far); R.setRenderTarget(last); keep.render(R); } if (this.tv?.seen) { this.tv.seen = 0; const m = down.material.uniforms; m.t.value = rt.texture; m.px.value.set(1 / rt.width, 1 / rt.height); m.th.value = 0; R.setRenderTarget(this.tv); down.render(R); } // for the circuit's big screens if (U.lens.value.y) { U.clip.value.set(cam.near, cam.far); R.setRenderTarget(half); bokeh.render(R); }
       let src = rt; for (let i = 0; i < L; i++) { const m = down.material.uniforms; m.t.value = src.texture; m.px.value.set(1 / src.width, 1 / src.height); m.th.value = i ? 0 : 1; R.setRenderTarget(mip[i]); down.render(R); src = mip[i]; }
       for (let i = L - 1; i > 0; i--) { up.material.uniforms.t.value = mip[i].texture; up.material.uniforms.px.value.set(1 / mip[i].width, 1 / mip[i].height); R.setRenderTarget(mip[i - 1]); up.render(R); }
       R.setRenderTarget(glow); halo.render(R); const u = out.material.uniforms, on = U.sp.value > 0 || U.shut.value > 0; u.t.value = (on ? moved : rt).texture; u.focus.value = +(U.lens.value.y > 0 && !on);
