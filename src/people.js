@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 const DRY = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], WET = [10, 12, 12, 13, 13, 14, 15];
 // Where they stand: crowds at the start and the finish, families and friends here and there between them, passers-by on every pavement in town. ground(row, side, metres from the middle) finds their footing.
+export const dealer = (Q, wet) => { const deck = []; let last = 0; return () => { if (!deck.length) deck.push(...(wet ? WET : DRY).map(q => [Q(), q]).sort((a, b) => a[0] - b[0]).map(q => q[1])); const i = deck.findIndex(q => q !== last); return last = deck.splice(Math.max(0, i), 1)[0]; }; }; // dealt like cards, so that no twins stand side by side
 export function crowd({ p, STEP, start, city, wet, rng, ground, spots = [], free = () => true }) {
-  const out = [], Q = rng, n = p.n, deck = []; let last = 0; const next = () => { if (!deck.length) deck.push(...(wet ? WET : DRY).map(q => [Q(), q]).sort((a, b) => a[0] - b[0]).map(q => q[1])); const i = deck.findIndex(q => q !== last); return last = deck.splice(Math.max(0, i), 1)[0]; }; // dealt like cards, so that no twins stand side by side
+  const out = [], Q = rng, n = p.n, next = dealer(Q, wet);
   const party = (row, side, k, d0 = 11.1) => { let r = row, d = d0 + Q() * 1.2; for (let i = 0; i < k; i++) { stand(r, side, d + (Q() - .5) * .9); r += (.55 + Q() * .75) / STEP; } };
   const stand = (row, side, d) => { if (row < 1 || row > n - 3 || !free(row, side)) return; const g = ground(row, side, d), y = lerpY(p, row); if (Math.abs(g.y - y) > 1.5 || g.up[1] < .8) return; out.push({ row, x: g.x, y: g.y - .02, z: g.z, who: next(), flip: Q() < .5 ? -1 : 1, tall: .95 + Q() * .09, tone: .75 + Q() * .5, mind: Q() }); };
   const line = (a, b, gap) => { for (let r = a; r < b; r += (gap * (.5 + Q())) / STEP) for (const s of [-1, 1]) if (Q() < .75) party(r + Q(), s, 2 + Q() * 4 | 0); };
