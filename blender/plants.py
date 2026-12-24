@@ -3,13 +3,14 @@
 # p_<region>.bc3.gz: colour + cut-out. n_<region>.bc3.gz (half size): R, G = surface direction as seen by the camera (right, up), A = how open to the sky each spot is.
 # Both are GPU block compression with all mip levels, bottom row first: a quarter of the memory of plain pixels.
 import bpy, sys, math, json, gzip, random, numpy as np
-from mathutils import Vector
+from mathutils import Vector, noise
 SRC, OUT, REG, *ONLY = sys.argv[sys.argv.index('--') + 1:]; import os, tempfile; TMP = os.path.join(tempfile.gettempdir(), 'plants_%s_%d.npy'); SIDES = 16
 # rows of the atlas: (model, object name contains, cell height px, crop: metres up to keep or 0)
 SETS = {'wood': [('fir_sapling_medium', '_a_', 1024), ('fir_sapling_medium', '_b_', 1024), ('fir_sapling_medium', '_c_', 1024), ('fern', 0, 512), ('grass_medium_02', 0, 512)],
         'pass': [('fir_sapling_medium', '_a_', 1024), ('fir_sapling_medium', '_b_', 1024), ('fir_sapling_medium', '_c_', 1024), ('searsia_lucida', 0, 512), ('grass_medium_02', 0, 512)],
         'coast': [('island_tree_02', 0, 1024), ('searsia_burchellii', 0, 1024), ('searsia_burchellii', 1, 1024), ('searsia_lucida', 0, 512), ('grass_medium_02', 0, 512)],
         'corniche': [('pine', 0, 512), ('aleppo', 0, 512), ('cypress', 0, 512), ('palm', 0, 512)],  # half size and all grown here; the game lays them on top of p_coast's second mip level, which has the scanned trees, shrub and grass
+        'city': [('plane', 0, 1024), ('plane2', 0, 1024)],
         'mesa': [('quiver_tree_01', 0, 1024), ('wild_rooibos_bush', 0, 1024), ('shrub_02', 0, 1024), ('wild_rooibos_bush', 1, 512), ('grass_medium_02', 0, 512)]}
 WIDE = 4096 if REG == 'corniche' else 8192; W = WIDE // SIDES; H = sum(r[2] for r in SETS[REG]); COL, NRM = np.zeros((H, WIDE, 4), np.float32), np.zeros((H, WIDE, 4), np.float32); COL[..., 3] = 0; NRM[...] = (.5, .5, 1, 1)
 def cutout(m):  # these downloads carry no alpha: needles sit on black
@@ -81,7 +82,36 @@ def palm(seed=11):  # date palm: ringed trunk, a fountain of fronds, dead ones h
             for e in (-1, 1): tip = p + side * e * w * .85 + fw * w * .75 + Vector((0, 0, w * (.12 - .35 * rn.random()))); m = p.lerp(tip, .4); b = len(V); V += [tuple(p), tuple(m + fw * .03), tuple(tip), tuple(m - fw * .03)]; F.append((b, b + 1, b + 2, b + 3))
         b = len(V); tube(V, F, [tuple(pt(s / 6)) for s in range(7)], [.03, .026, .022, .018, .013, .008, .004], 5)
     return out + [mesh('f%d' % i, *G[i], matt('f%d' % i, lo, hi, 2)) for i, (lo, hi) in enumerate([((.030, .058, .016), (.075, .115, .032)), ((.050, .085, .022), (.11, .15, .045)), ((.13, .085, .035), (.26, .18, .08))])]
-GROWN = {'fern': ferns, 'pine': pine, 'aleppo': aleppo, 'cypress': cypress, 'palm': palm}
+def plane(seed=3, wide=3.5, tall=3.9, clear=2.7):  # London plane, the tree of half the world's streets: a mottled trunk, limbs that climb and fork towards the light, leaves in sprays at their ends
+    rn = random.Random(seed); lob = [(ball(rn), rn.uniform(.35, .6), rn.uniform(-.36, .20)) for _ in range(18)]; mid = clear + tall * .92; A = []  # the crown is an egg with dents in it; these are the places its twigs try to reach
+    while len(A) < 4000:
+        d = ball(rn); k = (1 + sum(h * math.exp(-((d - c).length / w) ** 2) for c, w, h in lob)) * rn.random() ** .38; a = Vector((d.x * wide * k, d.y * wide * k, mid + d.z * k * tall * (1.02 if d.z > 0 else .86)))
+        if noise.noise(a * .72 + Vector((seed, 0, 0))) > -.13: A.append(tuple(a))  # foliage hangs in masses with sky between them
+    A = np.array(A); N = [np.array((.07 * math.sin(z * .8 + seed), .06 * math.sin(z * 1.1), z)) for z in np.arange(0, clear + .3, .15)]; up = [-1] + list(range(len(N) - 1))
+    for it in range(230):  # each step, every twig that is nearest to some free place grows a hand's breadth towards it
+        if not len(A): break
+        Q = np.array(N); far = lambda a, b: np.sqrt(np.maximum(0, (a * a).sum(1)[:, None] + (b * b).sum(1) - 2 * a @ b.T)); D = far(A, Q[9:]); near = D.argmin(1) + 9; dist = D.min(1); pull = {}
+        for a, i, e in zip(A, near, dist):
+            if e < 4.5: pull[i] = pull.get(i, 0) + (a - Q[i]) / max(e, 1e-6)
+        for i, v in pull.items(): back = Q[i] - Q[up[i]]; v = v / max(np.linalg.norm(v), 1e-6) + back / max(np.linalg.norm(back), 1e-6) * .75 + np.array((rn.gauss(0, .16), rn.gauss(0, .16), .10)); N.append(Q[i] + v / np.linalg.norm(v) * .15); up.append(i)
+        new = np.array(N[len(Q):]); A = A[far(A, new).min(1) > .27] if len(new) else A
+    N = np.array(N); kids = [0] * len(N); area = np.zeros(len(N))
+    for i in range(len(N) - 1, 0, -1): area[i] += 1 if not kids[i] else 0; area[up[i]] += area[i]; kids[up[i]] += 1
+    R = np.maximum(area, 1) ** (1 / 2.05); R *= .175 / R[4]; V, F = [], []
+    for i in range(1, len(N)):
+        a, b = Vector(N[up[i]]), Vector(N[i]); ax = (b - a).normalized(); s = ax.cross(Vector((.3, 1, .2))).normalized(); u = ax.cross(s); r0, r1 = [q + .07 * math.exp(-z * 2.4) for q, z in ((min(R[up[i]], R[i] * 1.35), a.z), (R[i], b.z))]; n = 14 if r1 > .06 else 6 if r1 > .02 else 3; c = len(V)
+        for p, r in ((a - ax * r0 * .3, r0), (b, r1)): V += [tuple(p + (s * math.cos(k / n * math.tau) + u * math.sin(k / n * math.tau)) * max(r, .004)) for k in range(n)]
+        F += [(c + k, c + (k + 1) % n, c + n + (k + 1) % n, c + n + k) for k in range(n)]
+    lobe = [(0, 0), (.30, -.16), (.42, .10), (.62, .22), (.38, .42), (.34, .62), (.14, .66), (0, 1), (-.14, .66), (-.34, .62), (-.38, .42), (-.62, .22), (-.42, .10), (-.30, -.16)]; G = [([], []) for _ in range(4)]; heart = Vector((0, 0, mid - tall * .35))  # one leaf: five blunt points, like a maple's
+    for i in range(20, len(N)):
+        if R[i] > .015: continue
+        p0 = Vector(N[i]); out = (p0 - heart).normalized(); tuft = rn.random()
+        for _ in range(rn.randint(2, 6) + (6 if not kids[i] else 0)):
+            p = p0 + Vector([rn.gauss(0, .13) for _ in 'xyz']); f = (out * .55 + Vector([rn.gauss(0, .5) for _ in 'xyz']) - Vector((0, 0, .35))).normalized(); nrm = (Vector((0, 0, 1)) + out * .55 + Vector([rn.gauss(0, .38) for _ in 'xyz'])); s = f.cross(nrm).normalized(); z = rn.uniform(.09, .175); c = len(q := G[3 if rn.random() < .018 else 0 if tuft < .45 else 1 if tuft < .85 else 2][0])
+            q += [tuple(p + s * x * z + f * y * z - Vector((0, 0, abs(x) * z * .25))) for x, y in lobe]; (next(g for g in G if g[0] is q)[1]).append(tuple(range(c, c + len(lobe))))
+    tones = [((.030, .058, .012), (.058, .098, .022)), ((.045, .078, .016), (.080, .125, .030)), ((.070, .105, .024), (.112, .155, .044)), ((.16, .13, .03), (.25, .19, .05))]
+    print('GREW', len(N), 'twigs', sum(len(g[1]) for g in G), 'leaves'); return [mesh('trunk', V, F, matt('bark', (.060, .055, .040), (.235, .22, .155), 34))] + [mesh('l%d' % i, *G[i], matt('l%d' % i, lo, hi, 2.2)) for i, (lo, hi) in enumerate(tones) if G[i][0]]
+GROWN = {'plane': plane, 'plane2': lambda: plane(11, 2.9, 4.4, 3.1), 'fern': ferns, 'pine': pine, 'aleppo': aleppo, 'cypress': cypress, 'palm': palm}
 y0 = 0; info = []
 for row, (model, pick, ch) in enumerate(SETS[REG]):
     if ONLY and int(ONLY[0]) != row: y0 += ch; continue
@@ -130,6 +160,7 @@ for row, (model, pick, ch) in enumerate(SETS[REG]):
         sp.close(); g = lambda p, c: next(v for n, v in layers.items() if p in n and n.endswith('.' + c))
         al = np.clip(g('Combined', 'A'), 0, 1); inv = 1 / np.maximum(al, .02); right = Vector((-math.sin(a), math.cos(a), 0)); N = np.dstack([g('Normal', c) for c in 'XYZ']); c = np.dstack([g('Diffuse Color', c) for c in 'RGB']) * inv[..., None]; ao = np.mean([g('Ambient Occlusion', q) for q in 'RGB'], 0) * inv if any('Ambient' in n for n in layers) else al
         nx = (N @ np.array(right)) * inv; nz = N[..., 2] * inv; s_ = np.s_[y0:y0 + ch, k * W:(k + 1) * W]
+        if REG == 'city': lo, hi = np.percentile(ao[al > .5], [8, 88]); ao = np.clip((ao - lo) / (hi - lo), 0, 1); c = c * (.55 + .45 * ao[..., None])  # an airy crown still darkens towards its heart
         # bleed colour outwards under the cut-out so edges never pick up black
         m = (al > .3).astype(np.float32); cc, mm = c * m[..., None], m.copy()
         for q in (1, 2, 4, 8, 16):
