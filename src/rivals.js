@@ -26,7 +26,7 @@ function study(p, r, sk) {
   const base = raceLine(p), n = p.n, g = () => new Float64Array(n), d = g(), phi = g(), k = g(), v = g(), side = g(), G = r.spec.grip * (.68 + .28 * sk), stop = r.spec.brake * r.stop * (.55 + .37 * sk), cut = clamp(.55 + .45 * sk, .5, 1), aero = r.spec.aero || AERO;
   for (let i = 0; i < n; i++) d[i] = at(base, i * STEP - r.apex) * cut;
   for (let i = 1; i < n - 1; i++) phi[i] = (d[i + 1] - d[i - 1]) / (2 * STEP); for (let i = 2; i < n - 2; i++) k[i] = p.k[i] + (phi[i + 1] - phi[i - 1]) / (2 * STEP);
-  const top = (c, road) => { let u = 200; for (let i = 0; i < (r.help ? 6 : 1); i++) { const q = Math.abs(c - (r.help ? free(r.spec, road, u) : 0) * road) - G * aero; u = q > 1e-5 ? Math.min(200, Math.sqrt(G / q)) : 200; } return u; }; // the help thins out as the bend gets harder, which is why this takes a few tries
+  const top = (c, road) => { let lo = 4, hi = 200; for (let i = 0; i < 12; i++) { const u = (lo + hi) / 2; if (Math.abs(c - (r.help ? free(r.spec, road, u) : 0) * road) * u * u < G * (1 + u * u * aero)) lo = u; else hi = u; } return hi > 199 ? 200 : lo; }; // the fastest the tyres can hold; the help thins out as the bend gets harder, so it is closed in on from both sides
   for (let i = n - 1; i >= 0; i--) for (const [o, c] of [[v, k[i]], [side, p.k[i]]]) o[i] = Math.min(top(c, p.k[i]), i < n - 1 ? Math.sqrt(o[i + 1] ** 2 + 2 * stop * STEP) : 200);
   return { d, phi, k, v, side };
 }
@@ -41,10 +41,10 @@ export function field(rule, ctx) {
     const me = (i + turn) % WHO.length, cast = rule.boss ? { ...WHO[BOSS[rule.boss] ?? 0], name: rule.boss, habit: undefined } : WHO[me], color = COLORS[me] === ctx.paint ? COLORS[9] : COLORS[me], sp = rule.car ? CARS[K.carById(rule.car)] : cars[(i + turn) % cars.length] || CARS[ctx.car], up = carTo(sp, want), r = newCar(K.tuned(sp, up, ctx.wet), START + 9 * (i + 1), i % 2 ? LANE[0] : -LANE[0]);
     Object.assign(r, cast, { color: rule.car ? 0x17181c : color, up, rank: form[i], aim: r.d, help: !ctx.raw, rand: rng(rand() * 1e9 | 0), hold: 0, burn: 0, tow: 0, err: 0, cool: 0, cover: 0, free: 0, jam: 0, back: 0, think: rand() * .2, tank: .5, mix: { x: 0, v: 0 }, lat: { x: r.d, v: 0 }, seen: new Map() });
     const lack = clamp(want - K.rating(sp.id, up), -1.2, .6); // a boss who loves an old car, or one too good for this chapter, makes up the difference at the wheel
-    r.sk = skillOf(rule) - (rule.n > 1 ? form[i] / (rule.n - 1) * .16 : 0) + lack * .12; r.off += rand() * .25 + (1 - clamp(r.sk, 0, 1)) * .4; r.launch = rand() < .25 + r.sk * .5 ? 1.3 : 0; r.duel = rule.n === 1; r.two = rule.traffic === 1; r.ease = rule.type === 'hunt' ? 0 : 1; r.sk = clamp(r.sk, -.4, 1.15); r.wits = clamp(r.sk - .2, -.6, 1); /* how well they read traffic: behind how well they drive */ r.ln = study(ctx.path, r, r.sk); return r;
+    r.sk = skillOf(rule) - (rule.n > 1 ? form[i] / (rule.n - 1) * .16 : 0) + lack * .12; r.off += rand() * .25 + (1 - clamp(r.sk, 0, 1)) * .4; r.launch = rand() < .25 + r.sk * .5 ? 1.3 : 0; r.duel = rule.n === 1; r.two = rule.traffic === 1; r.ease = rule.type === 'hunt' ? 0 : 1; r.sk = clamp(r.sk, -.6, 1.15); r.wits = clamp(r.sk - .2, -.6, 1); /* how well they read traffic: behind how well they drive */ r.ln = study(ctx.path, r, r.sk); return r;
   });
 }
-const skillOf = rule => ({ hunt: -.3, duel: .2, cup: -.06 }[rule.type] ?? 0) + rule.level * .25 - (rule.st >= 24 ? -.27 : .27); // no traffic to hide behind on the circuit
+const skillOf = rule => ({ hunt: -.3, duel: .2, cup: -.06 }[rule.type] ?? 0) + (rule.st >= 24 ? rule.level * .33 - .42 : rule.level * .25 - .18); // no traffic to hide behind on the circuit, so the level counts for more
 
 const LANES = [null, -EDGE, -5.3, -3.6, -1.8, 0, 1.8, 3.6, 5.3, EDGE], wide = (a, b) => (a.W + b.W) / 2 + .25;
 const hold = (gap, lead, brake) => Math.max(0, gap < 3 ? lead - 1 : lead + Math.sqrt(2 * brake * (gap - 3))); // the most speed that can still be matched to the car in front

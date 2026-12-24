@@ -2,7 +2,7 @@
 import { clamp, lerp, smooth, rng } from './sim.js';
 export const audio = { music: true, volMaster: 1, volMusic: 1, volSfx: 1, suspend(on) { held = !!on; if (ac?.close) held ? ac.suspend() : ac.resume(); } };
 const LEVEL = { master: .9, music: .5, sfx: 1 }; // the mix, tuned by measurement: change these if music or cars sit wrong by ear
-let ac, held = false, sr, out, sfxB, musB, wet, hall, engine, amb, slots, buf = {}, scene = { track: 'coast', heat: .5 }, decks = [];
+let ac, held = false, sr, out, sfxB, musB, wet, hall, engine, amb, slots, boom, skin, wall, wipeWas = 0, buf = {}, scene = { track: 'coast', heat: .5 }, decks = [];
 const on = () => ac && !held, R = rng(7);
 const G = (v, to) => { const g = ac.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
 const F = (type, f, q, to) => { const b = ac.createBiquadFilter(); b.type = type; for (const k of ['frequency', 'Q', 'gain', 'detune']) b[k].automationRate = 'k-rate'; b.frequency.value = f; b.Q.value = q; if (to) b.connect(to); return b; };
@@ -57,7 +57,7 @@ function engineLoop(E, rpm, load) {
 const engineOf = v => engines[v] ||= { E: ENG[v] || ENG[4], on: [], off: [] };
 const band = (v, i, load) => { const e = engineOf(v), l = load ? e.on : e.off; return l[i] ||= engineLoop(e.E, BANDS[i], load); };
 function startEngine(v) {
-  const o = G(0, sfxB), lp = F('lowpass', 4000, .5, o), cut = G(1, lp), src = [];
+  const o = G(0, wall), lp = F('lowpass', 4000, .5, o), cut = G(1, lp), src = [];
   for (const load of [1, 0]) BANDS.forEach((_, i) => { const l = band(v, i, load), g = G(0, cut); src.push({ s: loop(l.b, g, engineRpm(v, .13) / l.rpm), g: g.gain, ref: l.rpm, i, load }); });
   return { v, o, lp, cut, src, rpm: engineRpm(v, .13) };
 }
@@ -72,8 +72,13 @@ function bake() {
   buf.hiss = toBuf(level(bq(N, 'bp', 3200, .4), .25)); buf.gravel = toBuf(level(mixA([tick(2, 420, .0016, 1500), 1.4], [bq(noise(2), 'lp', 260, .8), .9]), .28));
   { const n = noise(2), am = bq(noise(2), 'lp', 45, .7); peak(am, 1); const x = mixA(...[1130, 1870, 2740, 4210, 6100].map((f, i) => [bq(n, 'bp', f, 14), 1.6 / (1 + i * .3)]), [bq(n, 'hp', 2500, .7), .12]); for (let i = 0; i < x.length; i++) x[i] *= .7 + .6 * am[i]; buf.scrape = toBuf(level(x, .26)); }
   buf.rain = toBuf(...[0, 1].map(() => level(mixA([bq(noise(3), 'hp', 1800, .6), .32], [bq(noise(3), 'bp', 700, .5), .25], [tick(3, 260, .0022, 2600), .9]), .22)));
+  buf.drum = toBuf(...[0, 1].map(() => level(mixA([tick(3, 420, .005, 520), 1], [tick(3, 130, .011, 240), .9], [bq(noise(3), 'bp', 480, .6), .3]), .22))); buf.wipe = toBuf(level(mixA([bq(noise(2), 'bp', 850, 1.1), 1], [bq(noise(2), 'bp', 2600, 1.4), .35]), .2)); // from the driver's seat: rain on the roof, and the wiper's rubber
+  { const n = bq(noise(2), 'bp', 2400, 1.2); buf.hum = toBuf(level(secs(2, (t, i) => [[100, 1], [200, .55], [300, .5], [400, .16], [500, .2], [700, .1], [1100, .05]].reduce((a, [f, g]) => a + g * Math.sin(6.2832 * f * t + f), 0) * (1 + .12 * Math.sin(6.2832 * 1.5 * t)) + n[i] * .5), .2)); }
   buf.jet = toBuf(level(mixA([bq(N, 'bp', 420, .8), 1.5], [bq(N, 'hp', 3000, .7), .45]), .3));
   buf.whistle = toBuf(secs(1, t => .6 * Math.sin(6.2832 * 3000 * t) + .16 * Math.sin(6.2832 * 6001 * t)));
+  // Thunder: the sound of every bend of the bolt arriving in turn, a crack first when it is near.
+  { const hz = sr / 4, side = () => { const x = mixA([bq(noise(2), 'lp', 280, .6, false), 5], [bq(noise(2), 'lp', 960, .5, false), 2.6], [bq(noise(2), 'bp', 4400, .4, false), .36]), e = new Float32Array(x.length); for (let k = 0; k < 13; k++) { const at = k ? 5.2 * R() ** 1.5 : 0, a = k ? (.25 + .75 * R()) * (1 - at / 6.5) : 1, d = .22 + R() * .7; for (let i = at * hz | 0; i < e.length; i++) { const t = i / hz - at; e[i] += a * Math.min(1, t * 45) * Math.exp(-t / d); } } for (let i = 0; i < x.length; i++) x[i] *= e[i] * Math.min(1, (x.length - i) / hz); return peak(x, .95); }; // all of it is low, so a quarter of the samples will do: eight seconds
+    buf.thunder = ac.createBuffer(2, 2 * sr | 0, hz); buf.thunder.copyToChannel(side(), 0); buf.thunder.copyToChannel(side(), 1); }
   const dec = (x, d) => { for (let i = 0; i < x.length; i++) x[i] *= Math.exp(-i / sr / d); return x; }, fin = (x, p = .9) => { const e = Math.min(x.length, .02 * sr | 0); for (let i = 0; i < e; i++) x[x.length - 1 - i] *= i / e; return toBuf(peak(x, p)); };
   buf.pop = [0, 1, 2, 3].map(i => fin(dec(mixA([bq(noise(.16), 'bp', 380 + i * 160, .7, false), 1.6], [bq(noise(.16), 'hp', 2200, .7, false), .3], [secs(.16, t => Math.sin(6.283 * (95 + i * 12) * t)), .5]), .022 + i * .006)));
   buf.flutter = fin((() => { const x = bq(noise(.6), 'bp', 1900, 1.4, false); let a = 0; for (let i = 0; i < x.length; i++) { const t = i / sr; a += (34 - 22 * t) / sr; x[i] *= Math.exp(-t / .22) * Math.max(0, Math.sin(6.283 * a)) ** .6 * Math.min(1, t * 200); } return x; })());
@@ -99,9 +104,10 @@ export function initAudio(ctx) { // ctx: an OfflineAudioContext, for tests
   out = G(0, lim); sfxB = G(0, out); musB = G(0, out);
   const conv = b => { const c = ac.createConvolver(); c.normalize = true; c.buffer = b; return c; };
   const tc = conv(buf.tunnel); wet = gated(tc); tc.connect(G(1.5, out)); sfxB.connect(wet); const hc = conv(buf.hall); hall = G(1, hc); hc.connect(G(.9, musB));
-  const bed = (b, f = 20000) => { const g = gated(sfxB), l = F('lowpass', f, .5, g), s = loop(b, l); return { g, f: l.frequency, r: s.playbackRate }; };
-  amb = { wind: bed(buf.wind, 900), squeal: bed(buf.squeal), hiss: bed(buf.hiss), gravel: bed(buf.gravel), scrape: bed(buf.scrape), rain: bed(buf.rain), jet: bed(buf.jet), whistle: bed(buf.whistle), road: bed(buf.white, 240) };
-  slots = [0, 1, 2, 3].map(() => { const out = gated(sfxB), p = P(out), l = F('lowpass', 3000, .5, p), eg = G(0, l), ng = G(0, l); loop(buf.wind, ng, 1.5); return { out, p: p.pan, l: l.frequency, eg, e: eg.gain, n: ng.gain, v: 0, gap: 1e9, idle: 1 }; });
+  boom = F('peaking', 92, .8, sfxB); skin = F('highshelf', 1300, .7, boom); wall = F('highshelf', 2600, .7, boom); // a cabin: its skin keeps out the hiss of the world, its bulkhead the edge of the engine, and it booms
+  const bed = (b, f = 20000, to = skin) => { const g = gated(to), l = F('lowpass', f, .5, g), s = loop(b, l); return { g, f: l.frequency, r: s.playbackRate }; };
+  amb = { wind: bed(buf.wind, 900), squeal: bed(buf.squeal), hiss: bed(buf.hiss), gravel: bed(buf.gravel), scrape: bed(buf.scrape), rain: bed(buf.rain), jet: bed(buf.jet), whistle: bed(buf.whistle), hum: bed(buf.hum, 2600), drum: bed(buf.drum, 5000, sfxB), wipe: bed(buf.wipe, 1500, sfxB), road: bed(buf.white, 240) };
+  slots = [0, 1, 2, 3].map(() => { const out = gated(skin), p = P(out), l = F('lowpass', 3000, .5, p), eg = G(0, l), ng = G(0, l); loop(buf.wind, ng, 1.5); return { out, p: p.pan, l: l.frequency, eg, e: eg.gain, n: ng.gain, v: 0, gap: 1e9, idle: 1 }; });
   mixer();
 }
 function mixer() { set(out.gain, audio.volMaster * LEVEL.master, .02); set(sfxB.gain, audio.volSfx * LEVEL.sfx, .02); set(musB.gain, audio.music ? audio.volMusic * LEVEL.music : 0, .06); }
@@ -109,13 +115,13 @@ function mixer() { set(out.gain, audio.volMaster * LEVEL.master, .02); set(sfxB.
 let spool = 0, lift = 0, thrWas = 0, shiftWas = 0;
 export function driveAudio(c, live, env = {}) {
   if (!on()) return; mixer();
-  const now = ac.currentTime, voice = ENG[c.spec.voice] ? c.spec.voice : 4, { tunnel = 0, rain = 0, wet: damp = rain, burn = 0, others = [], echo = 0 } = env, v = Math.abs(c.v), L = live ? 1 : 0;
+  const now = ac.currentTime, voice = ENG[c.spec.voice] ? c.spec.voice : 4, { tunnel = 0, rain = 0, wet: damp = rain, burn = 0, others = [], echo = 0, hall: lamps = -1, hear = 1, pitch = 1, cab = 0, wipe = 0 } = env, v = Math.abs(c.v), L = live ? hear : 0; // hear, pitch: how loud and how high the own car sounds from beside the road
   if (live && engine?.v !== voice) { if (engine) stopEngine(engine); engine = startEngine(voice); }
   const e = engine, E = ENG[voice], thr = clamp(c.thr || 0, 0, 1);
   if (e) {
     const rpm = engineRpm(voice, c.rpm), k = clamp(c.rpm, 0, 1), lim = c.rpm > .985 && thr > .5 && now * 24 % 1 < .5;
     let b = 0; while (b < BANDS.length - 2 && rpm > BANDS[b + 1]) b++; const x = clamp((rpm - BANDS[b]) / (BANDS[b + 1] - BANDS[b]), 0, 1), on = Math.sqrt(thr), off = Math.sqrt(1 - thr) * (.55 + .45 * (1 - k));
-    for (const s of e.src) { set(s.g, (s.i === b ? Math.cos(x * 1.5708) : s.i === b + 1 ? Math.sin(x * 1.5708) : 0) * (s.load ? on : off), .025); s.s.playbackRate.setTargetAtTime(rpm / s.ref, now, .018); }
+    for (const s of e.src) { set(s.g, (s.i === b ? Math.cos(x * 1.5708) : s.i === b + 1 ? Math.sin(x * 1.5708) : 0) * (s.load ? on : off), .025); s.s.playbackRate.setTargetAtTime(rpm / s.ref * pitch, now, .018); }
     set(e.lp.frequency, 900 + k * 3800 + thr * (3500 + 7000 * k), .04); set(e.o.gain, L * (.2 + .2 * k + .1 * thr), .05); set(e.cut.gain, c.shift ? .25 : lim ? .3 : 1, .01);
     if (live) {
       if (c.shift && !shiftWas) { hitB(buf.shift, .16); if (thr > .7 && k > .7) pop(.32); } shiftWas = c.shift;
@@ -125,12 +131,14 @@ export function driveAudio(c, live, env = {}) {
     }
     gate(amb.whistle.g, L * spool * .028); set(amb.whistle.r, .8 + spool * 1.5);
   }
-  const sl = live && !c.air && v > 6 && !c.off ? clamp((c.skid || 0) * .5 + Math.max(0, Math.abs(c.slip || 0) - .1) * 1.8 + smooth(.8, 1.02, c.use || 0) * smooth(14, 26, v) * .2 /* the tyres sing before they let go */ + (c.abs || 0) * (.16 + .24 * (now * 11 % 1 < .5)) /* anti-lock chatter */, 0, 1) : 0, q = clamp(damp, 0, 1);
+  const sl = live && !c.air && v > 6 && !c.off ? clamp((c.skid || 0) * .5 + Math.max(0, Math.abs(c.slip || 0) - .1) * 1.8 + smooth(.8, 1.02, c.use || 0) * smooth(14, 26, v) * .2 /* the tyres sing before they let go */ + (c.abs || 0) * (.16 + .24 * (now * 11 % 1 < .5)) /* anti-lock chatter */, 0, 1) * hear : 0, q = clamp(damp, 0, 1);
   gate(amb.squeal.g, sl * (1 - q * .85) * .3, .05); set(amb.squeal.r, .86 + sl * .22 + v * .0016, .08); gate(amb.hiss.g, (sl * .45 * q + L * q * clamp(v / 60, 0, 1) * .22), .06);
   { const flap = c.flat && !c.air ? clamp(v / 20, 0, 1) * (.2 + .5 * (now * v * .46 % 1 < .4)) : 0; gate(amb.gravel.g, L * Math.max(flap, c.off && !c.air ? clamp(v / 25, 0, 1) * .5 : 0), flap ? .012 : .04); } set(amb.gravel.r, c.flat ? .45 : .7 + v * .012);
   gate(amb.scrape.g, L * (c.scrape && v > 2 ? .2 + clamp(v / 60, 0, 1) * .25 : 0), .03); set(amb.scrape.r, .8 + v * .006); // loose verge or a flat tyre slapping round; metal along the rail
   gate(amb.wind.g, L * clamp(v / 85, 0, 1.15) ** 2 * .32 * (1 - tunnel * .4)); set(amb.wind.f, 350 + v * 26); gate(amb.road.g, L * (c.air ? 0 : clamp(v / 60, 0, 1) * .3)); set(amb.road.f, 140 + v * 3);
-  gate(amb.rain.g, rain * (1 - tunnel) * .3, .15); gate(amb.jet.g, L * burn * .4, .06); gate(wet, L * (tunnel * .55 + (1 - tunnel) * echo * .13), .12); // buildings throw a little of it back
+  { set(skin.gain, -15 * cab, .1); set(wall.gain, -6 * cab, .1); set(boom.gain, 4 * cab, .1); const wet = cab * rain, w = wet ? Math.sin(wipe * 3.1) : 0; // the wiper as cars.js moves it: fastest in mid-screen, a knock where it turns
+    gate(amb.drum.g, wet * (1 - tunnel) * (.24 + .14 * clamp(v / 60, 0, 1)), .15); gate(amb.wipe.g, wet * Math.abs(w) ** 1.5 * .055, .03); set(amb.wipe.f, 700 + 1300 * Math.abs(w)); if (w * wipeWas < 0) hitB(buf.thud, .06, { rate: 1.9 }); wipeWas = w; }
+  gate(amb.rain.g, rain * (1 - tunnel) * .3, .15); gate(amb.jet.g, L * burn * .4, .06); gate(amb.hum.g, Math.max(lamps, 0) * .03, .2); gate(wet, lamps < 0 ? L * (tunnel * .55 + (1 - tunnel) * echo * .13) : .5, .12); // buildings throw a little of it back; the garage's lamps hum and its concrete answers every sound
   // passing cars: nearest four, each kept on the same voice from frame to frame
   const near = live ? others.filter(o => Math.abs(o.gap) < 130).sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap)).slice(0, slots.length) : []; for (const s of slots) s.o = null;
   for (const o of near) { let best = null, bd = 14; for (const s of slots) if (!s.o && s.v === (o.voice || 0)) { const d = Math.abs(s.gap - o.gap); if (d < bd) { bd = d; best = s; } } o.slot = best; if (best) best.o = o; }
@@ -143,7 +151,8 @@ export function driveAudio(c, live, env = {}) {
 // ---- effects ----
 function tone(type, f, t, a, len, to = sfxB, f2, att = .004) { const o = ac.createOscillator(), g = G(0, to); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + att); g.gain.setTargetAtTime(0, t + att, len / 4); o.connect(g); o.start(t); o.stop(t + len * 1.6 + att); return o; }
 const bell = (f, t, a, len) => { tone('sine', f, t, a, len); tone('sine', f * 2.01, t, a * .35, len * .6); tone('triangle', f * 3.99, t, a * .12, len * .3); };
-const pop = g => hitB(buf.pop[R() * 4 | 0], g, { rate: .8 + R() * .5 }), hz = m => 440 * 2 ** ((m - 69) / 12), run = (notes, gap, a, len) => notes.forEach((n, i) => bell(hz(n), ac.currentTime + i * gap, a, len));
+export const bang = { v: 0 }; // how hard your exhaust just popped: the flame you see is the one you hear
+const pop = g => { bang.v = Math.min(1, .35 + g * 1.6); hitB(buf.pop[R() * 4 | 0], g, { rate: .8 + R() * .5 }); }, hz = m => 440 * 2 ** ((m - 69) / 12), run = (notes, gap, a, len) => notes.forEach((n, i) => bell(hz(n), ac.currentTime + i * gap, a, len));
 const FX = {
   hit(p) { const a = clamp(p / 25, .06, 1), t = ac.currentTime; hitB(buf.crunch[R() * 2 | 0], .12 + a * .78, { rate: 1.25 - a * .35 + R() * .1 }); if (p > 4) hitB(buf.thud, a * .5, { rate: 1.3 - a * .5 + R() * .15 }); if (p > 12) hitB(buf.glass[R() * 2 | 0], a * .34, { t: t + .04, rate: .85 + R() * .3 }); },
   tumble(p) { const a = clamp(p / 12, .2, 1); hitB(buf.thud, a * .7, { rate: .6 + R() * .3 }); hitB(buf.crunch[R() * 2 | 0], a * .4, { rate: .75 + R() * .5 }); if (R() < .6) hitB(buf.glass[R() * 2 | 0], a * .2, { rate: .8 + R() * .5 }); },
@@ -152,7 +161,11 @@ const FX = {
   beep(hi) { const t = ac.currentTime; tone('triangle', hi ? 1174.7 : 587.3, t, .34, hi ? .8 : .24); tone('square', hi ? 1174.7 : 587.3, t, .05, hi ? .6 : .18); if (hi) tone('triangle', 1760, t, .16, .8); },
   click() { const t = ac.currentTime; tone('sine', 1250, t, .16, .05, sfxB, 900); hitB(buf.hat, .06); },
   horn() { const t = ac.currentTime; for (const f of [370, 466]) { tone('sawtooth', f, t, .11, .6, sfxB, 0, .015); tone('square', f * 1.003, t, .05, .6, sfxB, 0, .015); } },
+  thunder(km, a = 1) { hitB(buf.thunder, a * clamp(1.15 - km * .22, .25, 1), { to: F('lowpass', 3800 / km ** 2 + 130, .4, sfxB), rate: .85 + R() * .3 }); }, // distance takes the treble first
   whoosh() { const t = ac.currentTime, s = ac.createBufferSource(), g = G(0, sfxB), b = F('bandpass', 400, .9, g); s.buffer = buf.white; s.connect(b); b.frequency.setValueAtTime(350, t); b.frequency.exponentialRampToValueAtTime(1900, t + .2); b.frequency.exponentialRampToValueAtTime(300, t + .6); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.75, t + .16); g.gain.setTargetAtTime(0, t + .18, .1); s.start(t, R()); s.stop(t + .8); },
+  relay() { const t = ac.currentTime; hitB(buf.shift, .5, { rate: .55 }); hitB(buf.thud, .30, { rate: 1.7 }); hitB(buf.shift, .22, { rate: 1.1, t: t + .045 }); }, // the contactor for a row of lamps
+  tink() { hitB(buf.hat, .10 + R() * .10, { rate: .30 + R() * .25 }); tone('sine', 2300 + R() * 1900, ac.currentTime, .012 + R() * .016, .09); }, // one tube catching
+  drip() { const t = ac.currentTime; tone('sine', 620, t, .10, .07, sfxB, 1750, .002); tone('sine', 980, t + .055, .05, .05, sfxB, 2300, .002); },
   shift() { hitB(buf.shift, .3); }, backfire() { pop(.8); if (R() < .6) hitB(buf.pop[0], .45, { t: ac.currentTime + .05 + R() * .05 }); },
   cash() { run([88, 95], .07, .2, .5); hitB(buf.shift, .12); }, medal() { run([76, 83, 88], .09, .22, .9); }, unlock() { run([64, 71, 76, 80, 83, 88], .06, .18, 1.1); hitB(buf.swell, .1, { rate: 2.4 }); },
   win() { const t = ac.currentTime; run([67, 71, 74, 79], .13, .2, .6); for (const n of [55, 67, 71, 74, 79, 86]) tone('sawtooth', hz(n), t + .54, .05, 1.8, hall, 0, .03); run([91], 0, 0.0001, .1); bell(hz(91), t + .54, .2, 1.6); hitB(buf.crash, .25, { t: t + .54 }); },

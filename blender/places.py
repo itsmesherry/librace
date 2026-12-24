@@ -3,7 +3,13 @@
 # The materials, the shape helpers and the bake are roadside.py's: its first and last part run here around a different list of objects.
 import os; src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'roadside.py')).read(); __file__ = os.path.abspath(__file__)
 head = src[:src.index("house('coast0'")]
-for a, b in (("noise(1.6, 7, (3, 3, .22), .5, .78), .55 * wear", "noise(1.6, 7, (3, 3, .16), .44, .72), .8 * wear"), ("noise(.55, 9, lo=.665, hi=.675), wear", "noise(.55, 9, lo=.61, hi=.63), wear * .8"), ("noise(1.1, 8, lo=.52, hi=.7), .7 * wear", "noise(1.1, 8, lo=.46, hi=.66), 1.1 * wear")): assert a in head; head = head.replace(a, b)   # an old town: rain-streaked, plaster gone in patches, lichen on the tiles
+a = head.index("        k = mix(c, dark(.72), noise(.7, 6))"); b = head.index("    if kind in ('tile', 'slate'):"); head = head[:a] + '''        k = mix(dark(.84), dark(1.1), noise(.32, 4)); k = mix(k, dark(.78), math_('MULTIPLY', noise(1.1, 9, lo=.5, hi=.75), .6 * wear)); k = mix(k, dark(1.12), noise(9, 8, lo=.45, hi=.8))   # bleached here, damp there; the grain of the trowel
+        k = mix(k, D, math_('MULTIPLY', math_('MULTIPLY', noise(1, 5, (9, 9, .1), .55, .8), noise(.45, 3, lo=.48, hi=.68)), .55 * wear))   # thin rain marks, only in places
+        k = mix(k, dark(1.2), math_('MULTIPLY', noise(.42, 5, lo=.635, hi=.65), .5 * wear))   # a patch of newer plaster
+        k = mix(k, D, math_('MULTIPLY', math_('SUBTRACT', math_('MULTIPLY', noise(1.3, 6, lo=.2, hi=.7), 1.5), math_('MULTIPLY', Z, .8)), .7))
+        k = mix(k, [.30, .24, .19, 1], math_('MULTIPLY', noise(.55, 9, lo=.655, hi=.67), .85 * wear))   # and where it has fallen off
+''' + head[b:]
+for a, b in (("noise(1.1, 8, lo=.52, hi=.7), .7 * wear", "noise(1.1, 8, lo=.46, hi=.66), 1.1 * wear"),): assert a in head; head = head.replace(a, b)   # an old town: lichen on the tiles
 a = "    if kind == 'stone':"; assert a in head; head = head.replace(a, '''    if kind == 'sheet':
         u = math_('DIVIDE', along, .16); fu = math_('ABSOLUTE', math_('SUBTRACT', math_('FRACT', u), .5)); wn = nd.new('ShaderNodeTexWhiteNoise'); wn.noise_dimensions = '2D'; cb = nd.new('ShaderNodeCombineXYZ'); ln.new(math_('FLOOR', math_('DIVIDE', along, 1.12)), cb.inputs[0]); ln.new(math_('FLOOR', math_('DIVIDE', Z, 2.6)), cb.inputs[1]); ln.new(cb.outputs[0], wn.inputs['Vector'])
         k = mix(dark(.62), dark(1.15), wn.outputs[0]); k = mix(k, dark(.6), noise(.7, 6)); lap = math_('POWER', math_('FRACT', math_('DIVIDE', Z, 2.6)), 3); rust = mix([.17, .062, .024, 1], [.055, .024, .014, 1], noise(5, 8))
@@ -45,7 +51,7 @@ def windows(w, d, z0, floors, step, shut, frame, ww=.95, hh=1.45, cx=0, cy=0, sk
                         for q in range(4): quad(p(x - .7 + q * .46, .3, z - H / 2 - .5), U(.19), (0, 0, .28 + .1 * (q % 2)), CL[(q + f) % 3])   # washing on a line
 def hip(w, d, h, rise, m, over=.5, ridge=.45, cx=0, cy=0):   # tiled roof with four slopes
     W, D = w / 2 + over, d / 2 + over; r = max(0, W - D) + ridge if w >= d else ridge; q = ridge if w >= d else max(0, D - W) + ridge
-    obj([(cx + a * W, cy + b * D, h) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] + [(cx + a * r, cy + b * q, h + rise) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7), (3, 2, 1, 0)], m)
+    obj([(cx + a * W, cy + b * D, h) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] + [(cx + a * r, cy + b * q, h + rise) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] + [(cx + a * (w / 2 - .1), cy + b * (d / 2 - .1), h) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7), (1, 0, 8, 9), (2, 1, 9, 10), (3, 2, 10, 11), (0, 3, 11, 8), (11, 10, 9, 8)], m)   # the eaves have an underside of their own, or the sky shows through
 def block(name, w, d, floors, wall, roof, shut, wing=None, base=0x8a7f70, frame=0xd8d0c0, tex=.62):   # a town house, plain enough to stand in hundreds
     W = mat('plaster', wall, wear=1); RF = mat('tile', roof); h = floors * 3.2 + .8; box(w, d, h, 0, 0, 0, W); box(w + .14, d + .14, 2.9, 0, 0, 0, mat('stone', base)); box(w + .5, d + .5, .3, 0, 0, h - .3, W); hip(w, d, h, min(w, d) * .27, RF); windows(w, d, 3.2, floors - 1, 2.35, shut, frame); windows(w, d, 0, 1, 3.4, 0, 0x4a3a2c, 1.5, 1.7)
     for x, y in ((w * .25, d * .1), (-w * .3, -d * .15)): box(.8, .6, min(w, d) * .27 + .9, x, y, h, W); box(1, .8, .15, x, y, h + min(w, d) * .27 + .9, mat('stone', base))
@@ -163,8 +169,8 @@ cyl(2.6, 2.6, 13, 15, 2, -.4, W, 18); cyl(2.7, .3, 1.6, 15, 2, 12.6, GD, 18); ba
 for x, h in ((18, 4), (25, 7.6), (32, 11.2)): [bar((x + e * 1.2, -2 + y * 1.4, -.5), (x, -2, h), .16, GD) for e in (-1, 1) for y in (-1, 1)]
 done('works', .7)
 # --- the expressway ---
-# pier and pylon stand on z = 0 here, 36 and 30 m under the deck: the dirt in the plaster climbs from 0
-box(15, 2.4, 1.5, 0, 0, 33, CON); obj([(-7.5, -1.2, 33), (7.5, -1.2, 33), (7.5, 1.2, 33), (-7.5, 1.2, 33), (-2.4, -1.2, 30), (2.4, -1.2, 30), (2.4, 1.2, 30), (-2.4, 1.2, 30)], [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], CON); box(4.8, 2.4, 30.5, 0, 0, 0, CON); done('pier', .5)
+# pier and pylon stand on z = 0 here, 36 and 30 m under the deck: the dirt in the plaster climbs from 0. Shapes must be closed, or Blender guesses which side is out
+box(15, 2.4, 1.5, 0, 0, 33, CON); obj([(-7.5, -1.2, 33), (7.5, -1.2, 33), (7.5, 1.2, 33), (-7.5, 1.2, 33), (-2.4, -1.2, 30), (2.4, -1.2, 30), (2.4, 1.2, 30), (-2.4, 1.2, 30)], [(4, 5, 1, 0), (5, 6, 2, 1), (6, 7, 3, 2), (7, 4, 0, 3), (0, 1, 2, 3), (7, 6, 5, 4)], CON); box(4.8, 2.4, 30.5, 0, 0, 0, CON); done('pier', .5)
 LW = mat('steel', 0xc4c8ca, wear=.3); NR = 18   # steel hoop over both carriageways
 P = [(-math.cos(a) * 11.2, -.4 if k in (0, NR) else 2 + 6.6 * math.sin(a)) for k, a in enumerate([math.pi * k / NR for k in range(NR + 1)])]
 for (a, b), (c, e) in zip(P, P[1:]): bar((a, 0, b), (c, 0, e), .34, LW, .5)

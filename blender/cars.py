@@ -142,7 +142,7 @@ MATS = {  # name: colour, metallic, roughness, emission
  'tlens': ((.16, .003, .003), 0, .05, 0),
  'face': ((.74, .75, .77), 1, .2, 0), 'lip': ((.62, .63, .65), 1, .15, 0), 'hub': ((.42, .43, .45), 1, .24, 0), 'carbon': ((.03, .03, .032), .1, .2, 0), 'letter': ((.80, .81, .83), .35, .38, 0), 'mirror': ((.86, .87, .89), 1, .02, 0),
  'tdim': ((.5, .008, .006), 0, .2, .4), 'proj': ((.05, .06, .09), .9, .05, 0), 'mark': ((.20, .20, .20), 0, .7, 0),
- 'interior': ((.022, .021, .022), 0, .8, 0), 'chrome': ((.75, .76, .78), 1, .16, 0), 'rubber': ((.017, .017, .018), 0, .8, 0), 'rim': ((.42, .43, .45), 1, .24, 0), 'spokes': ((.42, .43, .45), 1, .24, 0), 'skin': ((.42, .24, .16), 0, .6, 0), 'suit': ((.05, .06, .09), 0, .8, 0), 'helmet': ((.78, .78, .76), 0, .2, 0), 'disc': ((.50, .49, .48), 1, .28, 0), 'caliper': ((.75, .07, .02), .1, .35, 0), 'plate': ((.8, .8, .78), 0, .5, 0), 'barrel': ((.10, .10, .105), 1, .35, 0), 'cloth': ((.10, .035, .025), 0, .85, 0), 'white': ((.75, .75, .73), 0, .45, 0), 'amber': ((.8, .25, .02), 0, .3, 0)}
+ 'interior': ((.022, .021, .022), 0, .8, 0), 'chrome': ((.75, .76, .78), 1, .16, 0), 'rubber': ((.031, .030, .030), 0, .82, 0), 'rim': ((.42, .43, .45), 1, .24, 0), 'spokes': ((.42, .43, .45), 1, .24, 0), 'skin': ((.42, .24, .16), 0, .6, 0), 'suit': ((.05, .06, .09), 0, .8, 0), 'helmet': ((.78, .78, .76), 0, .2, 0), 'disc': ((.50, .49, .48), 1, .28, 0), 'caliper': ((.75, .07, .02), .1, .35, 0), 'plate': ((.8, .8, .78), 0, .5, 0), 'barrel': ((.10, .10, .105), 1, .35, 0), 'cloth': ((.10, .035, .025), 0, .85, 0), 'white': ((.75, .75, .73), 0, .45, 0), 'amber': ((.8, .25, .02), 0, .3, 0)}
 def mat(n):
     m = bpy.data.materials.get(n)
     if m: return m
@@ -182,13 +182,14 @@ def lathe(name, m, prof, seg=48, axis='x', loc=(0, 0, 0)):
 def cage(S):
     """-> bmesh with material_index = patch id, list of patch names"""
     st, bm, names = S['st'], bmesh.new(), []; pid = lambda n: names.index(n) if n in names else (names.append(n) or len(names) - 1)
-    crease = bm.edges.layers.float.new('crease_edge'); row = bm.verts.layers.float.new('row'); col = bm.verts.layers.float.new('col'); N = len(st); V = {}
+    crease = bm.edges.layers.float.new('crease_edge'); row = bm.verts.layers.float.new('row'); col = bm.verts.layers.float.new('col'); up = bm.verts.layers.float.new('up'); N = len(st); V = {}
     def pos(i, k, x, z):
         y, sw, r = st[i]; w = r[4][0]; return (x, y - sw * (1 if 0 < k < 6 else (x / w) ** 2), z)  # one sweep down the whole side, so shut lines run straight
     for i in range(N):
         for k, (x, z) in enumerate(st[i][2]):
             for s in ((1, -1) if k < 10 else (1,)): V[i, k, s] = bm.verts.new(pos(i, k, s * x, z))
         V[i, 10, -1] = V[i, 10, 1]
+    for (i, k, s), v in V.items(): v[up] = k
     w0, w1 = S['wind']; g0, g1 = S['side']; b0, b1 = S['rearg']; plain = S.get('plain')
     def patch(i, k):
         if w0 <= i < w1 and k >= 8: return 'G:wind'
@@ -304,12 +305,12 @@ def shell(key, S, level):
         for ay in S['ax']:
             d = math.hypot(v.co.y - ay, v.co.z - wz)
             if abs(v.co.x) > .7 and v.co.z > .2: v.co.x += math.copysign(flare * (math.exp(-((d - ARCH) / .055) ** 2) if flare < .03 else min(1, max(0, (.545 - d) / .075)) ** .6), v.co.x)
-    f0, r0 = S['ax']; tri = lambda t: max(0, 1 - abs(t))
+    f0, r0 = S['ax']; ul = bm.verts.layers.float['up']
     for v in bm.verts:
-        x, y, z = v.co; s = math.copysign(1, x)
-        if abs(x) > .78 and z < .9:
-            t = (y - r0) / (f0 - r0); w = min(1, max(0, (t + .1) / .15)) * min(1, max(0, (1.0 - t) / .2)); zl = (.60 if not S.get('plain') else .74) - .10 * t; q = z - zl; v.co.x += s * w * ((.016 if S.get('plain') else .026) * (max(0, 1 - q / .022) if q > 0 else max(0, 1 + q / .20)) - .006)  # one crisp crease, falling away below
-        elif S['st'][S['wind'][0]][0] + .05 < y < S['st'][1][0] and z > .5: xl = .30 + .10 * (S['st'][0][0] - y) / 1.4; v.co.z += ((.013 if S.get('plain') else .020) * min(1, max(0, (xl + .012 - abs(x)) / .022))) * min(1, (S['st'][1][0] - y) / .12) * min(1, (y - S['st'][S['wind'][0]][0] - .05) / .2)
+        x, y, z = v.co; s = math.copysign(1, x); k = v[ul]  # both lines run along rows of the surface itself: a line that crosses rows comes out as a row of dashes under a strip light
+        if abs(x) > .78 and 1 < k < 5:
+            t = (y - r0) / (f0 - r0); w = min(1, max(0, (t + .1) / .15)) * min(1, max(0, (1.0 - t) / .2)); q = (k - 3.5) * .25; v.co.x += s * w * ((.016 if S.get('plain') else .024) * (max(0, 1 - q / .10) if q > 0 else max(0, 1 + q / .20)) - .006)  # one crisp crease, falling away below
+        elif S['st'][S['wind'][0]][0] + .05 < y < S['st'][1][0] and z > .5 and k > 6: v.co.z += ((.013 if S.get('plain') else .020) * min(1, max(0, (k - 7.75) / .25))) * min(1, (S['st'][1][0] - y) / .12) * min(1, (y - S['st'][S['wind'][0]][0] - .05) / .2)
     rl, cl = bm.verts.layers.float['row'], bm.verts.layers.float['col']; ty, tb = S['st'][-1][0], S['st'][-1][2][5][1]
     for v in bm.verts:  # bumpers fold in below a crisp line; a duck tail kicks up
         t = (v[rl] - (1 if v.co.y > 0 else 2)); k = min(1, max(0, v[cl] - 5), *(abs(v[cl] - e) for q, c in S.get('nose' if v.co.y > 0 else 'stern', {}) if q == (1 if v.co.y > 0 else 2) for e in (c, c + 1))) if v[cl] else 0
@@ -539,19 +540,12 @@ def extras(key, S, o):  # what makes each car itself
         wy, wz2 = -2.50, 1.04
         o.append(loft('wing', 'carbon', [[(x * .90, wy + a * 1.05 + .08 * x * x, wz2 + b) for a, b in AERO] for x in [-1 + i / 12 for i in range(25)]], 50))
         for s in (1, -1):
-            pts = [(-2.14, .755), (-2.22, .90), (-2.38, 1.04), (-2.58, 1.115), (-2.75, 1.13), (-2.79, 1.09), (-2.755, .99), (-2.745, .87), (-2.72, .80), (-2.62, .765), (-2.38, .745)]; bm = bmesh.new(); c = [Vector(p) for p in pts]; L = []
-            for i in range(len(c)): a, b, d, e = c[i - 1], c[i], c[(i + 1) % len(c)], c[(i + 2) % len(c)]; L += [.5 * (2 * b + (d - a) * u + (2 * a - 5 * b + 4 * d - e) * u * u + (3 * b - a - 3 * d + e) * u ** 3) for u in ((0, .5) if LO else (0, .2, .4, .6, .8))]
-            bow = lambda q: .90 + .035 * max(0, (q.y - .98) / .15) ** 2 - .012 * math.sin(max(0, min(1, (q.y - .75) / .3)) * math.pi)  # leans out at the top like a real end plate
-            m0 = Vector((-2.50, .93)); rings = [[m0 + (q - m0) * k for q in L] for k in (1, .985, .8, .6, .4, .2)]; F = []
-            for off, flip in ((.013, 0), (0, 1)):
-                vs = [[bm.verts.new((s * (bow(q) + off - (.004 if j == 0 else 0) * (1 if off else -1)), q.x, q.y)) for q in g] for j, g in enumerate(rings)]; h = bm.verts.new((s * (bow(m0) + off), m0.x, m0.y)); F.append(vs[0]); n = len(L)
-                for p, q in zip(vs, vs[1:]): [bm.faces.new((p[k], p[(k + 1) % n], q[(k + 1) % n], q[k])) for k in range(n)]
-                [bm.faces.new((vs[-1][k], vs[-1][(k + 1) % n], h)) for k in range(n)]
-            [bm.faces.new((F[0][k], F[0][(k + 1) % n], F[1][(k + 1) % n], F[1][k])) for k in range(n)]; bmesh.ops.recalc_face_normals(bm, faces=bm.faces); o.append(sharp(obj('endp', bm, 'paint'), 35))
-            for q in range(4): o.append(box('endl', 'gap', (.004, .150 - q * .012, .010), (s * (bow(Vector((0, .99 - q * .034))) + .0125), -2.60 + q * .004, .99 - q * .034), (.10, 0, 0), .001)); o.append(box('endv', 'carbon', (.012, .150 - q * .012, .004), (s * (bow(Vector((0, .99 - q * .034))) + .017), -2.60 + q * .004, .998 - q * .034), (.10, s * .5, 0), .001))
-            for q in range(3): o.append(box('strake', 'black', (.010, .42, .17), (s * (.18 + q * .22), ty + .27, .255), (-.24, 0, 0), .002))
+            pts = [(-2.355, 1.08), (-2.37, 1.12), (-2.42, 1.135), (-2.66, 1.14), (-2.70, 1.12), (-2.70, 1.02), (-2.665, .975), (-2.57, .97), (-2.42, 1.01)]; bm = bmesh.new(); c = [Vector(p) for p in pts]; L = []  # end plate: a flat sheet with rounded corners
+            for i in range(len(c)): a, b, d, e = c[i - 1], c[i], c[(i + 1) % len(c)], c[(i + 2) % len(c)]; L += [.5 * (2 * b + (d - a) * u + (2 * a - 5 * b + 4 * d - e) * u * u + (3 * b - a - 3 * d + e) * u ** 3) for u in ((0, .5) if LO else (0, .25, .5, .75))]
+            n = len(L); F = [[bm.verts.new((s * x, q.x, q.y)) for q in L] for x in (.898, .908)]; bm.faces.new(F[0]); bm.faces.new(F[1]); [bm.faces.new((F[0][k], F[0][(k + 1) % n], F[1][(k + 1) % n], F[1][k])) for k in range(n)]; bmesh.ops.recalc_face_normals(bm, faces=bm.faces); o.append(sharp(obj('endp', bm, 'carbon'), 35))
+            neck = [(-2.12 - .39 * (i / 14) ** .85, .77 + .345 * math.sin(math.pi * .62 * i / 14) / math.sin(math.pi * .5) - .03 * (i / 14) ** 6) for i in range(15)]; T = [Vector(neck[min(i + 1, 14)]) - Vector(neck[max(i - 1, 0)]) for i in range(15)]  # the wing hangs from two swan necks
+            o.append(loft('stay', 'black', [[(s * .42 + a, p[0] - d.normalized().y * h * w, p[1] + d.normalized().x * h * w) for a, h in ((-.007, -1), (.007, -1), (.007, 1), (-.007, 1))] for p, d, w in zip(neck, T, [.05 - .028 * i / 14 for i in range(15)])]))
             for q in range(6): y = 1.22 + q * .055; o.append(loft('lou', 'gap', [[(s * x, y + a, drop(S, s * x, y + a)[0] + b) for a, b in ((.016, .0015), (-.016, .004), (-.016, -.004), (.016, -.004))] for x in [.76 + i * .02 for i in range(6)]]))
-        o.append(box('ramp', 'carbon', (1.36, .60, .012), (0, ty + .36, .235), (-.24, 0, 0), .003))
         o.append(loft('snorkel', 'black', [[(x * w, y, z0 + b * h) for x, b in ((-1, -.3), (-.8, .8), (-.5, 1), (.5, 1), (.8, .8), (1, -.3))] for y, w, z0, h in ((-.14, .15, 1.085, .085), (-.34, .15, 1.09, .085), (-.80, .05, 1.06, .02))])); o.append(box('snin', 'gap', (.23, .01, .05), (0, -.136, 1.122), bev=.01))
 def details(key, S):
     st, o = S['st'], []; N = len(st); f, r = S['ax']; plain = S.get('plain'); w0 = S['wind'][0]; g0, g1 = S['side']; lift = S.get('lift', 0)
@@ -616,7 +610,9 @@ def details(key, S):
     if not plain:
         for x in S.get('tips') or {'halcyon': (-.17, -.06, .06, .17), 'solenne': (-.56, -.45, .45, .56), 'ibex': (-.09, .09)}[key]:
             o.append(lathe('tip', 'chrome', [(-.06, .040), (.06, .046), (.066, .043), (.06, .038), (-.08, .034), (-.08, .0001)], 24, 'y', (0, 0, 0))); o[-1].data.transform(Matrix.Translation((x, ty + .035, tr[1][1] + .085 + S.get('tipz', 0))) @ Matrix.Rotation(math.pi, 4, 'Z'))
-        for x in (-.48, -.32, -.24 if key != 'halcyon' else -.25, .25, .32, .48): o.append(box('fin', 'carbon', (.012, .30, .10), (x, ty + .10, tr[0][1] - .015), (-.18, 0, 0), .003))
+        under = lambda y: float(np.interp(-y, [-s[0] for s in st], [s[2][0][1] for s in st])); fy = ty + .62
+        for x in (-.60, -.40, -.20, 0, .20, .40, .60):  # diffuser: blades hang from the rising floor, their lower edges level above the road
+            end = ty - st[-1][1] * (x / tr[1][0]) ** 2 + .014; o.append(loft('fin', 'carbon', [[(x + a, y, under(y) + .02 if q else min(under(fy) - .012 + .05 * (fy - y), under(y) - .003)) for a, q in ((-.005, 1), (.005, 1), (.003, 0), (-.003, 0))] for y in [fy + (end - fy) * i / 8 for i in range(9)]]))
         o.append(box('split', 'black', (.9, .3, .012), (0, st[0][0] - .3, st[0][2][0][1] - .004), bev=0)); splitter(o, st, S.get('tall'))
         for s in (1, -1): o.append(box('skirt', 'carbon', (.07, f - r - 2 * ARCH - .02, .10), (s * .925, mid, fl + .055), bev=.016))
     y0, sw, rr = st[0]; w = rr[4][0]; hi, lo = (rr[4][1] - .02 if S.get('tall') else rr[3][1] - .035, rr[2][1] - .06) if not plain else (rr[5][1] - .02, rr[4][1] + .0)
@@ -671,14 +667,21 @@ def big(kind):  # lorry and coach: wheels are part of the body
             q('mirr', 'black', (.10, .13, .52), (s * 1.42, 4.02, 2.05), (0, 0, s * .15), .035); q('mirf', 'chrome', (.075, .01, .46), (s * 1.42, 3.952, 2.05), (0, 0, s * .15), .003); [q('ma', 'black', (.26, .03, .03), (s * 1.28, 4.0, z)) for z in (1.86, 2.26)]
             o.append(lathe('tank', 'chrome', [(-.55, .0001), (-.55, .27), (-.53, .29), (.53, .29), (.55, .27), (.55, .0001)], 24, 'y', (0, 0, 0))); o[-1].data.transform(Matrix.Translation((s * .84, .95, .72))); q('skirt', 'black', (.03, 2.3, .55), (s * 1.17, -.75, .76), b=.01); q('mark', 'amber', (.012, .10, .04), (s * 1.215, 1.7, 1.12)); q('mark', 'amber', (.012, .10, .04), (s * 1.215, -1.2, 1.12)); q('guard', 'black', (.42, 1.25, .03), (s * .98, 3.32 - .0, 1.03 if 0 else 1.0), b=.01)
         q('gr', 'black', (1.50, .03, .60), (0, 4.262, 1.24), b=.02); [q('grb', 'disc', (1.44, .03, .022), (0, 4.278, 1.00 + i * .095), (.4, 0, 0), .003) for i in range(6)]; o.append(text('ORRIN', 'chrome', .15, (0, 4.268, 1.60), (math.pi / 2, 0, math.pi))); face(4.30, .92, .60, .40, .20); q('np', 'plate', (.46, .012, .11), (0, 4.325, .48), b=.003); q('visor', 'black', (1.9, .22, .03), (0, 4.10, 2.55), (.35, 0, 0), .01)
-        q('box', 'white', (2.40, 6.35, 2.38), (0, -1.08, 2.26), b=.035); q('chas', 'gap', (.9, 7.6, .22), (0, -.2, .86), b=.0); q('chas2', 'gap', (2.2, 6.2, .06), (0, -1.08, 1.05), b=0)
+        q('box', 'white', (2.40, 6.35, 2.38), (0, -1.08, 2.26), b=.035); bm = bmesh.new(); bm.from_mesh(o[-1].data)
+        for a, lo, hi, n in ((0, -1.2, 1.2, 20), (1, -4.25, 2.1, 24), (2, 1.07, 3.45, 11)):  # cut fine enough to hold the dirt that grime() puts on it
+            for i in range(1, n): e = Vector((a == 0, a == 1, a == 2)); bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=e * (lo + (hi - lo) * i / n), plane_no=e)
+        bm.to_mesh(o[-1].data); bm.free(); sharp(o[-1]); q('chas', 'gap', (.9, 7.6, .22), (0, -.2, .86), b=.0); q('chas2', 'gap', (2.2, 6.2, .06), (0, -1.08, 1.05), b=0)
         for s in both:
             q('band', 'paint', (.012, 6.30, .42), (s * 1.202, -1.08, 1.60), b=0); o.append(text('SALTWIND FREIGHT', 'paint', .46, (s * 1.203, -1.05, 2.55), (math.pi / 2, 0, s * math.pi / 2)))
             for i in range(12): q('rib', 'white', (.012, .035, 2.30), (s * 1.202, 1.9 - i * .545, 2.26), b=0) if i in (0, 11) else None
             for z in (1.09, 3.42): q('rail', 'disc', (.03, 6.36, .06), (s * 1.195, -1.08, z), b=.006)
-            q('tl', 'black', (.46, .05, .16), (s * .94, -4.27, .86), b=.01); q('tail', 'tail', (.40, .02, .10), (s * .94, -4.30, .86), b=.004); q('pole', 'chrome', (.03, .03, 2.2), (s * .34, -4.28, 2.26)); q('hinge', 'disc', (.02, .03, 2.3), (s * 1.18, -4.26, 2.26)); q('tl2', 'tail', (.12, .015, .035), (s * 1.0, -4.262, 3.34), b=.002)
-            for i in range(4): q('chev', 'amber' if i % 2 == 0 else 'white', (.26, .012, .10), (s * (.13 + i * .27), -4.265, 1.16), b=0)
-        q('split', 'gap', (.014, .01, 2.32), (0, -4.258, 2.26), b=0); q('under', 'disc', (2.1, .10, .14), (0, -4.18, .52), b=.02); q('np2', 'plate', (.42, .012, .11), (0, -4.30, .86), b=.003); q('dash', 'interior', (2.0, .5, .3), (0, 3.7, 1.55), b=.04); q('bk', 'interior', (2.0, .1, 1.2), (0, 2.6, 1.9), b=0)
+            q('tl', 'black', (.46, .05, .16), (s * .94, -4.27, .86), b=.01); q('tail', 'tail', (.40, .02, .10), (s * .94, -4.30, .86), b=.004); q('frame', 'disc', (.055, .03, 2.40), (s * 1.178, -4.262, 2.26), b=.004); q('bump', 'black', (.13, .10, .13), (s * 1.12, -4.325, 1.085), b=.02)
+            for i, x in enumerate((.27, .85)):  # two locking rods to a door, in their guides, each with its handle folded flat
+                q('rod', 'disc', (.036, .036, 2.30), (s * x, -4.29, 2.26), b=.015); [q('guide', 'black', (.10, .055, .055), (s * x, -4.282, z), b=.01) for z in (1.32, 2.04, 2.74, 3.26)]; q('hand', 'disc', (.42, .02, .036), (s * (x + (.19 if i == 0 else -.19)), -4.312, 1.70 - i * .16), (0, s * (.05 if i else -.05), 0), .008); q('hasp', 'black', (.07, .05, .10), (s * (.62 if i == 0 else .50), -4.29, 1.70 - i * .16), b=.01)
+            for z in (1.42, 2.08, 2.72, 3.24): q('strap', 'disc', (.26, .014, .055), (s * 1.05, -4.264, z), b=.004); q('knuck', 'disc', (.045, .05, .10), (s * 1.19, -4.27, z), b=.012)
+            o.append(text('SALTWIND' if s < 0 else 'FREIGHT', 'paint', .17, (s * .59, -4.257, 2.42), (math.pi / 2, 0, 0))); q('tl2', 'tail', (.12, .015, .035), (s * 1.0, -4.262, 3.34), b=.002)
+            for i in range(4): q('chev', 'amber' if i % 2 == 0 else 'white', (.26, .012, .10), (s * (.13 + i * .27), -4.265, 1.21), b=0)
+        q('split', 'gap', (.026, .014, 2.30), (0, -4.258, 2.26), b=0); q('lintel', 'disc', (2.40, .03, .07), (0, -4.262, 3.42), b=.004); q('sill', 'disc', (2.42, .07, .11), (0, -4.275, 1.085), b=.008); [q('tl3', 'tail', (.11, .015, .03), (d, -4.283, 3.42), b=.002) for d in (-.2, 0, .2)]; q('under', 'disc', (2.1, .10, .14), (0, -4.18, .52), b=.02); q('np2', 'plate', (.42, .012, .11), (0, -4.30, .86), b=.003); q('dash', 'interior', (2.0, .5, .3), (0, 3.7, 1.55), b=.04); q('bk', 'interior', (2.0, .1, 1.2), (0, 2.6, 1.9), b=0)
         for s in both: q('flap', 'gap', (.5, .02, .42), (s * .93, -3.92, .52), b=0)
         for y in (3.32, 1.95, -2.05, -3.20): wh(y, 1.11 if y > 3 else 1.0)
         ex = (-.55, 3.35, 2.02)
@@ -717,8 +720,12 @@ def ao(o, n=32, dist=.45, doors=False):  # ambient occlusion into vertex colour,
     for x in hid: x.hide_render = True
     bm = bmesh.new(); bmesh.ops.create_grid(bm, size=4); g = obj('floor0', bm, 'gap'); g.location.z = -.01 if 'wheel' not in o.name and dist > .3 else -9
     bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
+    c = np.empty(len(me.vertices) * 4, np.float32); at.data.foreach_get('color', c); c = c.reshape(-1, 4)
+    if g.location.z > -1:  # again without the road: what looks sideways still gets light off it, only what faces down is truly dark
+        near0 = c.copy(); g.location.z = -9; bpy.ops.object.bake(type='AO', target='VERTEX_COLORS'); at.data.foreach_get('color', c.ravel()); c2 = np.empty(c.size, np.float32); at.data.foreach_get('color', c2); c = c2.reshape(-1, 4); nz = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('normal', nz); down = np.clip((-nz.reshape(-1, 3)[:, 2:] - .4) / .4, 0, 1)
+        lit = c * (.55 + .45 * np.clip(near0 / np.maximum(c, .05), 0, 1)); c = lit + (near0 - lit) * down
     for x in hid: x.hide_render = False
-    bpy.data.objects.remove(g); c = np.empty(len(me.vertices) * 4, np.float32); at.data.foreach_get('color', c); c = c.reshape(-1, 4); c[:, :3] = np.clip(c[:, :3] ** 1.25, .06, 1); c[:, 3] = 1
+    bpy.data.objects.remove(g); c[:, :3] = np.clip(c[:, :3] ** 1.25, .06, 1); c[:, 3] = 1
     low = {'lip': .92, 'face': .95, 'disc': .55, 'spokes': .35, 'hub': .5, 'caliper': .5, 'chrome': .5, 'mirror': 1}
     for p in me.polygons:
         if (k := low.get(me.materials[p.material_index].name)): i = list(p.vertices); c[i, :3] = np.maximum(c[i, :3], k)
@@ -772,6 +779,18 @@ def cockpit():  # driver's-eye interior; origin is the driver's eye, wheel is it
     for p, q in zip(rows, rows[1:]):
         for j in range(len(prof) - 1): bm.faces.new((p[j], p[j + 1], q[j + 1], q[j]))
     d = obj('dash', bm, 'leather'); m = d.modifiers.new('s', 'SUBSURF'); m.levels = 1; apply(d); [setattr(p, 'use_smooth', True) for p in d.data.polygons]; o.append(d)
+    def stitch(name, spots):  # (where, along, out of the leather): one short thread each
+        bm = bmesh.new()
+        for c, u, n in spots: u = u.normalized(); w = n.cross(u).normalized(); bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation(c + n * .0003) @ Matrix((u, w, n)).transposed().to_4x4() @ Matrix.Diagonal((.0058, .0014, .0016, 1)))
+        return obj(name, bm, 'thread')
+    bb = bmesh.new(); bb.from_mesh(d.data); T = BVHTree.FromBMesh(bb); bb.free(); sp = []
+    for y in (.752, .758):
+        last = None
+        for i in range(212):
+            h, n, *_ = T.ray_cast(Vector((-.5 + i * .008, y, .2)), Vector((0, 0, -1)))
+            if h and last and (h - last).length < .02: sp.append((h, h - last, n if n.z > 0 else -n))
+            last = h
+    o.append(stitch('seam', sp))
     o += [box('strip', 'rim', (.84, .02, .018), (.80, .668, -.352), bev=.004), box('strip2', 'rim', (.20, .02, .018), (-.44, .668, -.352), bev=.004)]
     for x in (-.42, .74, 1.08):
         for r in (lathe('vent', 'rim', [(-.01, .048), (-.022, .052), (-.026, .047), (-.012, .043)], 32, 'y'), lathe('ventb', 'black', [(-.004, .046), (-.004, .0001)], 32, 'y')): r.data.transform(Matrix.Translation((x, .672, -.292)) @ (Matrix.Rotation(math.pi, 4, 'Z') if r.name.startswith('x') else Matrix())); o.append(r)
@@ -790,7 +809,7 @@ def cockpit():  # driver's-eye interior; origin is the driver's eye, wheel is it
     for x0, x1, s in ((-.60, -.50, -1), (1.27, 1.17, 1)):
         o.append(tube([(x0 + (x1 - x0) * k, 1.12 - .86 * k, -.24 + .56 * k + .05 * math.sin(k * math.pi)) for k in [i / 10 for i in range(11)]], .028, .042, 'interior'))
         o += [box('door', 'leather', (.07, 1.9, .55), (x0 + s * .03, .02, -.55), bev=.03), box('arm', 'interior', (.09, .60, .05), (x0 - s * .05, .18, -.50), bev=.02), box('pull', 'rim', (.018, .20, .022), (x0 - s * .022, .38, -.40), bev=.006), box('sill', 'interior', (.075, 1.9, .02), (x0 + s * .02, .02, -.268), bev=.008)]
-    o += [tube([(-.52 + i / 12 * 1.71, .27 + .05 * math.sin(i / 12 * math.pi), .315 + .012 * math.sin(i / 12 * math.pi)) for i in range(13)], .045, .024, 'interior'), box('roof', 'interior', (1.72, 1.0, .04), (.335, -.25, .345), bev=.01), box('floor', 'interior', (1.9, 2.0, .04), (.34, .1, -.95), bev=0)]
+    o += [tube([(-.52 + i / 12 * 1.71, .27 + .05 * math.sin(i / 12 * math.pi), .315 + .012 * math.sin(i / 12 * math.pi)) for i in range(13)], .045, .024, 'interior'), box('roof', 'interior', (1.72, 1.0, .04), (.335, -.25, .345), bev=.01), box('floor', 'interior', (1.9, 2.0, .04), (.34, .1, -.95), bev=0), box('bulkhead', 'interior', (1.9, .04, .46), (.34, .84, -.74), bev=0)]
     for s, x in ((-1, .11), (1, .57)): o.append(box('visor', 'leather', (.40, .15, .018), (x - .11 + (.17 if s > 0 else -.17), .22, .285), (.12, 0, 0), .007))
     o += [box('mir', 'black', (.385, .022, .118), (.348, .640, .165), (0, 0, -.3), .010), tube([(.345, .64, .20), (.34, .55, .27), (.335, .40, .31)], .008, .008, 'black'), tube([(0, .45, -.385), (0, .75, -.49)], .045, .045, 'black')]
     # steering wheel, in its own plane: x right, z up, facing -y
@@ -802,18 +821,69 @@ def cockpit():  # driver's-eye interior; origin is the driver's eye, wheel is it
         for j in range(12): f = bm.faces.new((p[j], p[(j + 1) % 12], q[(j + 1) % 12], q[j]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces); w.append(obj('grip', bm, 'interior')); w += [box('mark', 'caliper', (.010, .035, .035), (0, 0, .18), bev=.004), box('boss', 'leather', (.115, .045, .095), (0, .004, -.005), bev=.02), box('badge', 'rim', (.03, .006, .03), (0, -.020, 0), (0, .785, 0), .003)]
     for s in (1, -1): w += [box('spoke', 'rim', (.115, .010, .026), (s * .112, .006, .0), (0, s * .08, 0), .004), box('pad', 'black', (.045, .014, .034), (s * .082, -.004, -.001), bev=.005), box('paddle', 'rim', (.05, .006, .085), (s * .125, .04, .025), (0, s * -.2, 0), .003)]
-    w.append(box('spoke3', 'rim', (.030, .010, .11), (0, .006, -.095), bev=.004))
+    sp = []
+    for i in range(188):
+        a = i / 188 * math.tau; n = Vector((math.cos(a), 0, math.sin(a))); u = Vector((-math.sin(a), 0, math.cos(a))); f = -n * .62 + Vector((0, -1, 0)) * .78; c = Vector((.18 * math.cos(a), 0, max(.18 * math.sin(a), -.148 + .012 * math.cos(a * 2)))) + f * (.0163 + .002 * math.cos(2 * a) ** 4)
+        sp.append((c, u + f.cross(u) * (.75 if i % 2 else -.75), f))
+    w.append(stitch('sew', sp)); w.append(box('spoke3', 'rim', (.030, .010, .11), (0, .006, -.095), bev=.004))
     return join(o, 'body'), join(w, 'wheelF')
-MATS['leather'] = ((.045, .040, .038), 0, .62, 0)
+def noise3(p, k): return __import__('mathutils').noise.noise(p * k)
+def hand():  # the driver's left hand, gloved and closed round the rim. Drawn in millimetres: (out from the hub, toward the driver, up along the rim), then bent onto the wheel
+    V = lambda *q: Vector(q); caps = []; folds = []
+    for t, r, pip, dip, tip in ((29, 9.6, (19, -27), (-10, -26.5), (-26, -7)), (10, 9.9, (20, -28), (-10, -27.5), (-27, -8)), (-9.5, 9.5, (19, -27), (-10, -26.5), (-26, -7)), (-27, 8.5, (16, -25), (-10, -24), (-24, -7))):
+        m = V(33 if abs(t) < 15 else 30, 15, t); a = V(*pip, t * .97 + 1); b = V(*dip, t * .92 + 2); c = V(*tip, t * .88 + 3)
+        caps += [(m, a, 11.4, r + .7), (a, b, r + .5, r), (b, c, r, r - .9)]; folds += [(a, (b - m).normalized(), r), (b, (c - a).normalized(), r), (m.lerp(a, .5), (a - m).normalized(), r)]
+        w = V(16, 86, -34 + t * .42); caps.append((m, w, 11.6, 13.5))
+    k = V(2, 43, 20); i = V(-11, 28, 48); e = V(-18, 18.5, 71); caps += [(V(8, 76, -16), k, 16.5, 13), (k, i, 12, 10.6), (i, e, 10.4, 8.6), (V(8, 74, -48), V(18, 36, -31), 15, 12), (V(13, 62, -20), V(24, 31, -2), 17, 12.5), (V(12, 60, -8), V(16, 38, 18), 15, 11), (V(14, 84, -35), V(9, 112, -51), 22, 26)]
+    folds += [(i, (e - k).normalized(), 10.6), (k, (i - V(8, 76, -16)).normalized(), 12.5)]
+    bm = bmesh.new()
+    for a, b, ra, rb in caps:
+        s = bmesh.new(); bmesh.ops.create_icosphere(s, subdivisions=3, radius=ra, matrix=Matrix.Translation(a)); bmesh.ops.create_icosphere(s, subdivisions=3, radius=rb, matrix=Matrix.Translation(b)); h = bmesh.ops.convex_hull(s, input=s.verts); bmesh.ops.delete(s, geom=list({v for v in h['geom_interior'] + h['geom_unused'] if isinstance(v, bmesh.types.BMVert)}), context='VERTS'); me = bpy.data.meshes.new('c'); s.to_mesh(me); s.free(); bm.from_mesh(me)
+    o = obj('hand', bm, 'glove'); q = o.modifiers.new('r', 'REMESH'); q.mode = 'VOXEL'; q.voxel_size = 1.1; apply(o); q = o.modifiers.new('s', 'SMOOTH'); q.factor = .5; q.iterations = 9; apply(o)
+    M = o.data; N = [v.normal.copy() for v in M.vertices]; guard = lambda p, n: abs((p - V(31, 24, 0)).dot(V(.1, .9, -.35).normalized())) < 13 - 3 * abs(p.z) / 40 and n.x > .45 and abs(p.z) < 39
+    for v, n in zip(M.vertices, N):
+        p = v.co.copy(); d = .35 * noise3(p, .09) + .16 * noise3(p, .31)
+        for j, u, r in folds:
+            if (p - j).length < r * 1.5: s = (p - j).dot(u) + .8 * noise3(p, .2); d += -1.1 * math.exp(-(s / 1.3) ** 2) + .5 * math.exp(-((abs(s) - 3) / 1.5) ** 2)
+        c = (p - V(14, 88, -37)).dot(V(-.16, .86, -.48)); d += -1.4 * math.exp(-(c / 1.5) ** 2) + .9 * (c > 3) + (1.5 if guard(p, n) else 0); v.co = p + n * d
+    M.update(); [M.materials.append(mat(m)) for m in ('gloveG', 'gloveT')]
+    for f in M.polygons:
+        c = f.center; f.use_smooth = True; f.material_index = 1 if guard(c, f.normal) else 2 if 12 < (c - V(14, 88, -37)).dot(V(-.16, .86, -.48)) < 19 else 0
+    q = o.modifiers.new('d', 'DECIMATE'); q.ratio = min(1, 16000 / (2 * len(M.polygons))); apply(o); M = o.data; near = []
+    for v in M.vertices: n, b, t = v.co; near.append(math.hypot(n, b) - 17); a = math.radians(148) - t / 180; g = (180 + n) / 1000; v.co = (g * math.cos(a), -b / 1000, g * math.sin(a))
+    M.flip_normals(); M.update(); o['near'] = near; o.name = 'handL'; return o
+def sleeve():  # forearm in a jacket, from the wrist (origin) back toward the elbow (-y)
+    bm = bmesh.new(); rs = []
+    for i in range(65):
+        y = i / 64 * .40; w = .0335 + .055 * y; r = []
+        for q in range(40): a = q / 40 * math.tau; p = Vector((math.cos(a) * 1.08, y * 40, math.sin(a))); f = noise3(Vector((p.x * .8, y * 34, p.z * .8)), 1) * .0042 + noise3(Vector((p.x * 2, y * 90, p.z * 2)), 1) * .0014; e = w + (f if y > .022 else .0012 if y < .016 else -.0012) ; r.append(bm.verts.new((math.cos(a) * 1.08 * e, -y, math.sin(a) * e)))
+        rs.append(r)
+    for p, q in zip(rs, rs[1:]):
+        for j in range(40): bm.faces.new((p[j], p[(j + 1) % 40], q[(j + 1) % 40], q[j]))
+    inn = [bm.verts.new((v.co.x * .84, -.05, v.co.z * .84)) for v in rs[0]]
+    for j in range(40): bm.faces.new((inn[j], inn[(j + 1) % 40], rs[0][(j + 1) % 40], rs[0][j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); return obj('armL', bm, 'sleeve')
+MATS['leather'] = ((.045, .040, .038), 0, .62, 0); MATS['thread'] = ((.55, .20, .055), 0, .7, 0); MATS['glove'] = ((.27, .135, .062), 0, .55, 0); MATS['gloveG'] = ((.13, .066, .034), 0, .5, 0); MATS['gloveT'] = ((.62, .16, .04), 0, .6, 0); MATS['sleeve'] = ((.042, .047, .062), 0, .88, 0)
 if 'cockpit' in WANT or not WANT:
-    reset(); c = cockpit(); [ao(x, 32, .22) for x in c]; bpy.ops.object.select_all(action='DESELECT'); [x.select_set(True) for x in c]; print('COCKPIT', *(len(x.data.polygons) for x in c))
+    reset(); c = (*cockpit(), hand(), sleeve()); [ao(x, 32, .22 if x.name[0] in 'bw' else .05) for x in c]
+    at = c[2].data.color_attributes['Color'].data
+    for i, d in enumerate(c[2]['near']):  # where the glove presses on the rim no light gets in
+        k = .25 + .75 * min(1, max(0, d / 9)); at[i].color = [q * k for q in at[i].color[:3]] + [1]
+    del c[2]['near']; bpy.ops.object.select_all(action='DESELECT'); [x.select_set(True) for x in c]; print('COCKPIT', *(len(x.data.polygons) for x in c))
     bpy.ops.export_scene.gltf(filepath=f'{OUT}/cockpit.glb', export_format='GLB', use_selection=True, export_yup=True, export_texcoords=False, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False)
+def grime(o):  # what a winter of motorways leaves on a lorry: spray sucked up its back doors, a dirty skirt, streaks run down from the roof rail
+    from mathutils import noise; me = o.data; c = me.color_attributes['Color'].data; seen = set(); n = lambda a, b: .5 + .5 * noise.noise((a, b, 3.7))
+    for p in me.polygons:
+        if me.materials[p.material_index].name not in ('white', 'paint', 'disc', 'plate', 'amber'): continue
+        for i in set(p.vertices) - seen:
+            seen.add(i); x, y, z = me.vertices[i].co
+            d = min(1, max(0, (3.25 - z) / 2.1)) ** .8 * (.42 + .8 * n(x * 2.6, z * .8)) + .34 * n(x * 8, z * .4) ** 2 if y < -4.2 else .75 * math.exp(-max(0, z - 1.05) / .42) * (.5 + n(y * 1.3, z)) + .42 * n(y * 4.2, z * .3) ** 2.5 + (.25 if z > 3.4 else 0)
+            d = min(.86, max(0, d)); k = c[i].color; c[i].color = [k[0] * (1 - d * .66), k[1] * (1 - d * .72), k[2] * (1 - d * .80), 1]
 for key in [k for k in ('truck', 'bus') if k in WANT or not WANT]:
-    reset(); b = big(key); print('CAR', key, sum(len(p.vertices) - 2 for p in b.data.polygons)); ao(b, 40, .6); bpy.ops.object.select_all(action='DESELECT'); b.select_set(True)
+    reset(); b = big(key); print('CAR', key, sum(len(p.vertices) - 2 for p in b.data.polygons)); ao(b, 40, .6); key == 'truck' and grime(b); bpy.ops.object.select_all(action='DESELECT'); b.select_set(True)
     bpy.ops.export_scene.gltf(filepath=f'{OUT}/{key}_lo.glb', export_format='GLB', use_selection=True, export_yup=True, export_texcoords=False, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False, export_extras=True)
 for key in [k for k in WANT if k in CARS] if WANT else CARS:
-    for tag, level in ((('', 3),) if PREV else (('', 4), ('_lo', 2))):
-        if tag == '' and CARS[key].get('plain') and not PREV: continue
+    for tag, level in ((('', 3),) if PREV else (('_lo', 2),) if CARS[key].get('plain') else (('', 4),)):  # everyday traffic is only ever built light
         reset(); S, body, wh = build(key, level)
         tri = lambda o: sum(len(p.vertices) - 2 for p in o.data.polygons); print('CAR', key + tag, 'body', tri(body), 'wheel', tri(wh[0]))
         if PREV: preview(key, S, body, wh); continue
